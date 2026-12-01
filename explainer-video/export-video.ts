@@ -11,20 +11,18 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createCanvas } from '@napi-rs/canvas';
-import { buildMasterAudioAndTimeline } from './audio';
+import { buildComedyAudioAndTimeline } from './audio';
 import { renderFrame } from './renderer';
-import { VIDEO_FPS } from './storyboard';
 import { generateSrtContent } from './subtitles';
 import { AspectMode, RenderContext2D, getDimensions } from './theme';
 
 interface ExportCliOptions {
   aspectRatio: AspectMode;
-  fps: number;
   outputPath: string;
   srtPath: string;
   browserMp3Path: string;
   timelineJsonPath: string;
-  voiceName: string;
+  customVoiceDir: string;
   noSubtitles: boolean;
 }
 
@@ -33,19 +31,10 @@ function parseCliArgs(argv: readonly string[]): ExportCliOptions {
   const noSubtitles = argv.includes('--no-burn-subtitles');
   const aspectRatio: AspectMode = isVertical ? '9:16' : '16:9';
 
-  let fps = VIDEO_FPS;
   let customOut: string | undefined;
-  let voiceName = 'fr-FR-HenriNeural';
-
   for (const arg of argv) {
-    if (arg.startsWith('--fps=')) {
-      const parsed = Number(arg.slice('--fps='.length));
-      if (Number.isFinite(parsed) && parsed > 0) fps = Math.round(parsed);
-    } else if (arg.startsWith('--out=')) {
+    if (arg.startsWith('--out=')) {
       customOut = arg.slice('--out='.length);
-    } else if (arg.startsWith('--voice=')) {
-      const v = arg.slice('--voice='.length).trim();
-      if (v) voiceName = v;
     }
   }
 
@@ -55,12 +44,11 @@ function parseCliArgs(argv: readonly string[]): ExportCliOptions {
 
   return {
     aspectRatio,
-    fps,
     outputPath,
     srtPath: path.join(publicDir, 'blind-war-how-to-play.srt'),
     browserMp3Path: path.join(publicDir, 'blind-war-audio.mp3'),
     timelineJsonPath: path.join(publicDir, 'blind-war-timeline.json'),
-    voiceName,
+    customVoiceDir: path.resolve(process.cwd(), 'explainer-video', 'custom-voice'),
     noSubtitles,
   };
 }
@@ -91,7 +79,7 @@ async function main(): Promise<void> {
   mkdirSync(path.dirname(opts.outputPath), { recursive: true });
   mkdirSync(path.dirname(opts.srtPath), { recursive: true });
 
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'blind-war-audio-'));
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'blind-war-comedy-'));
   const tempOutputPath = `${opts.outputPath}.tmp.mp4`;
   let ffmpegProc: ChildProcessByStdio<Writable, null, Readable> | null = null;
   let aborted = false;
@@ -117,37 +105,25 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => cleanup('SIGTERM'));
 
   try {
-    console.log(`Synthesizing French voiceover (${opts.voiceName}) + procedural SFX/music...`);
-    const audioBuild = buildMasterAudioAndTimeline({
+    console.log('Synthesizing Léo & Sam expressive French voices + comedy SFX & RMS envelope...');
+    const audioBuild = buildComedyAudioAndTimeline({
       tempDir,
+      customVoiceDir: opts.customVoiceDir,
       browserMp3Path: opts.browserMp3Path,
       srtPath: opts.srtPath,
-      voiceName: opts.voiceName,
     });
 
     const { timeline, clips, masterWavPath } = audioBuild;
     for (const clip of clips) {
       console.log(
-        `  [${clip.chapterId}] engine=${clip.engine}, spoken=${clip.durationSec.toFixed(2)}s`,
+        `  [${clip.lineId}] speaker=${clip.speaker}, source=${clip.source}, spoken=${clip.durationSec.toFixed(2)}s`,
       );
     }
 
-    // Export timed .srt subtitle track & timeline JSON for browser player sync
     writeFileSync(opts.srtPath, generateSrtContent(timeline), 'utf8');
-    writeFileSync(
-      opts.timelineJsonPath,
-      JSON.stringify(
-        {
-          ...timeline,
-          masterAudioPath: '/blind-war-audio.mp3',
-          srtPath: '/blind-war-how-to-play.srt',
-        },
-        null,
-        2,
-      ),
-      'utf8',
-    );
+    writeFileSync(opts.timelineJsonPath, JSON.stringify(timeline, null, 2), 'utf8');
 
+    const durationSec = (timeline.totalFrames / timeline.fps).toFixed(3);
     const ffmpegArgs = [
       '-y',
       '-f',
@@ -189,15 +165,14 @@ async function main(): Promise<void> {
       '-metadata:s:s:0',
       'language=fra',
       '-t',
-      (timeline.totalFrames / timeline.fps).toFixed(3),
+      durationSec,
       '-movflags',
       '+faststart',
       tempOutputPath,
     ];
 
-    const durationSec = (timeline.totalFrames / timeline.fps).toFixed(2);
     console.log(
-      `Rendering BLIND WAR voiced explainer (${opts.aspectRatio}, ${width}x${height} @ ${timeline.fps}fps, ${timeline.totalFrames} frames / ${durationSec}s)...`,
+      `Rendering BLIND WAR comedy explainer (${opts.aspectRatio}, ${width}x${height} @ ${timeline.fps}fps, ${timeline.totalFrames} frames / ${durationSec}s)...`,
     );
 
     const proc = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -224,7 +199,7 @@ async function main(): Promise<void> {
         await once(proc.stdin, 'drain');
       }
 
-      if ((frame + 1) % 150 === 0 || frame + 1 === timeline.totalFrames) {
+      if ((frame + 1) % 200 === 0 || frame + 1 === timeline.totalFrames) {
         const pct = Math.round(((frame + 1) / timeline.totalFrames) * 100);
         console.log(`  Encoded frame ${frame + 1}/${timeline.totalFrames} (${pct}%)`);
       }
@@ -243,7 +218,7 @@ async function main(): Promise<void> {
   } catch (err) {
     cleanup();
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`Failed to export voiced explainer video: ${message}`);
+    console.error(`Failed to export comedy explainer video: ${message}`);
     process.exit(1);
   } finally {
     try {

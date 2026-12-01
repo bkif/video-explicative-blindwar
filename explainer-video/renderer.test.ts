@@ -4,62 +4,67 @@ import {
   AUDIO_SAMPLE_RATE,
   computeVoiceDuckGain,
   encodeStereoPcmWav,
-  synthesizeProceduralBedAndSfx,
+  synthesizeComedyBedAndSfx,
 } from './audio';
 import { clamp, easeInOutQuart, easeOutCubic, spring } from './primitives';
 import { renderFrame } from './renderer';
 import {
-  STORYBOARD_CHAPTERS,
+  COMEDY_SCENES,
+  DIALOGUE_LINES,
   VIDEO_FPS,
-  buildDefaultMasterTimeline,
-  getChapterAtFrame,
-  resolveMasterTimeline,
+  buildDefaultComedyTimeline,
+  getBeatAtFrame,
+  resolveComedyTimeline,
 } from './storyboard';
 import {
   formatSrtTimestamp,
   generateSrtContent,
   getActiveSubtitleCue,
-  splitNarrationIntoCues,
+  splitDialogueIntoCues,
 } from './subtitles';
 import { RenderContext2D, getDimensions } from './theme';
 
-describe('BLIND WAR dynamic storyboard & subtitles', () => {
-  it('resolves contiguous chapter frames adapted to TTS durations + buffer', () => {
-    const measured = [5.2, 6.4, 5.8, 7.1, 4.0];
-    const timeline = resolveMasterTimeline(measured, { fps: VIDEO_FPS });
+describe('BLIND WAR viral comedy storyboard & subtitles', () => {
+  it('resolves contiguous scenes & 12 dialogue lines adapted to measured durations', () => {
+    const measured: Record<string, number> = {};
+    for (const l of DIALOGUE_LINES) {
+      measured[l.id] = 2.5;
+    }
+    const timeline = resolveComedyTimeline(measured, { fps: VIDEO_FPS });
 
-    expect(timeline.chapters).toHaveLength(5);
+    expect(timeline.scenes).toHaveLength(COMEDY_SCENES.length);
+    expect(timeline.lines).toHaveLength(DIALOGUE_LINES.length);
+
     let cursor = 0;
-    for (let i = 0; i < timeline.chapters.length; i++) {
-      const ch = timeline.chapters[i]!;
-      expect(ch.startFrame).toBe(cursor);
-      expect(ch.durationFrames).toBeGreaterThanOrEqual(Math.ceil((measured[i]! + 0.5) * VIDEO_FPS));
-      expect(ch.cues.length).toBeGreaterThan(0);
-      cursor += ch.durationFrames;
+    for (const line of timeline.lines) {
+      expect(line.startFrame).toBe(cursor);
+      expect(line.cues.length).toBeGreaterThan(0);
+      cursor += line.durationFrames;
     }
     expect(cursor).toBe(timeline.totalFrames);
+    expect(timeline.amplitudeEnvelope.length).toBe(timeline.totalFrames);
   });
 
-  it('generates valid SRT timestamps and active subtitle cues', () => {
+  it('generates valid speaker-tagged SRT content and active cues', () => {
     expect(formatSrtTimestamp(0)).toBe('00:00:00,000');
-    expect(formatSrtTimestamp(65.432)).toBe('00:01:05,432');
+    expect(formatSrtTimestamp(42.125)).toBe('00:00:42,125');
 
-    const cues = splitNarrationIntoCues(
-      STORYBOARD_CHAPTERS[0]!.narration,
+    const cues = splitDialogueIntoCues(
+      DIALOGUE_LINES[0]!.text,
+      'leo',
       0,
-      6.5,
-      STORYBOARD_CHAPTERS[0]!.highlightWords,
+      4.5,
+      DIALOGUE_LINES[0]!.highlightWords,
     );
     expect(cues.length).toBeGreaterThanOrEqual(2);
-    expect(cues[0]!.startSec).toBeGreaterThanOrEqual(0);
-    expect(cues[cues.length - 1]!.endSec).toBeGreaterThan(6.0);
+    expect(cues[0]!.speaker).toBe('leo');
 
-    const timeline = buildDefaultMasterTimeline();
+    const timeline = buildDefaultComedyTimeline();
     const srt = generateSrtContent(timeline);
-    expect(srt).toContain('00:00:00,');
-    expect(srt).toContain('Blind War');
+    expect(srt).toContain('[LÉO]');
+    expect(srt).toContain('[SAM]');
 
-    const firstCue = timeline.chapters[0]!.cues[0]!;
+    const firstCue = timeline.lines[0]!.cues[0]!;
     const active = getActiveSubtitleCue(timeline, (firstCue.startSec + firstCue.endSec) / 2);
     expect(active?.text).toBe(firstCue.text);
   });
@@ -74,28 +79,32 @@ describe('BLIND WAR dynamic storyboard & subtitles', () => {
     expect(spring(0)).toBe(0);
     expect(spring(1)).toBe(1);
 
-    const timeline = buildDefaultMasterTimeline();
-    expect(getChapterAtFrame(-50, timeline).chapter.id).toBe('hook');
-    expect(getChapterAtFrame(timeline.totalFrames + 500, timeline).chapter.id).toBe('recap');
+    const timeline = buildDefaultComedyTimeline();
+    expect(getBeatAtFrame(-50, timeline).scene.id).toBe('cold-open');
+    expect(getBeatAtFrame(timeline.totalFrames + 500, timeline).scene.id).toBe('outro');
   });
 });
 
-describe('BLIND WAR procedural audio synthesizer & voice ducking', () => {
-  it('ducks ambient music smoothly during narration windows', () => {
-    const windows = [{ startSec: 1.0, endSec: 3.0 }];
+describe('BLIND WAR comedy procedural SFX & voice ducking', () => {
+  it('ducks music cleanly during dialogue windows', () => {
+    const windows = [{ startSec: 1.0, endSec: 2.5 }];
     expect(computeVoiceDuckGain(0.2, windows)).toBe(1);
-    expect(computeVoiceDuckGain(2.0, windows)).toBeLessThan(0.3);
-    expect(computeVoiceDuckGain(4.0, windows)).toBe(1);
+    expect(computeVoiceDuckGain(1.75, windows)).toBeLessThan(0.25);
+    expect(computeVoiceDuckGain(3.2, windows)).toBe(1);
   });
 
   it('synthesizes finite stereo PCM samples and valid RIFF WAV header', () => {
-    const shortTimeline = resolveMasterTimeline([1.5, 1.5, 1.5, 1.5, 1.5], { fps: 10 });
-    const { left, right } = synthesizeProceduralBedAndSfx(shortTimeline);
-    const expectedSamples = Math.round((shortTimeline.totalFrames / shortTimeline.fps) * AUDIO_SAMPLE_RATE);
+    const measured: Record<string, number> = {};
+    for (const l of DIALOGUE_LINES) measured[l.id] = 0.8;
+    const shortTimeline = resolveComedyTimeline(measured, { fps: 10 });
+    const { left, right } = synthesizeComedyBedAndSfx(shortTimeline);
+    const expectedSamples = Math.round(
+      (shortTimeline.totalFrames / shortTimeline.fps) * AUDIO_SAMPLE_RATE,
+    );
 
     expect(left.length).toBe(expectedSamples);
     expect(right.length).toBe(expectedSamples);
-    expect(left.some((v) => Math.abs(v) > 0.001)).toBe(true);
+    expect(left.some((v) => Math.abs(v) > 0.01)).toBe(true);
 
     const wav = encodeStereoPcmWav(left.subarray(0, 1000), right.subarray(0, 1000));
     expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
@@ -104,9 +113,9 @@ describe('BLIND WAR procedural audio synthesizer & voice ducking', () => {
   });
 });
 
-describe('BLIND WAR deterministic renderer with subtitles', () => {
+describe('BLIND WAR deterministic comedy renderer', () => {
   it('renders identical bytes for identical frame indices in 16:9 and 9:16', () => {
-    const timeline = buildDefaultMasterTimeline();
+    const timeline = buildDefaultComedyTimeline();
     for (const aspect of ['16:9', '9:16'] as const) {
       const { width, height } = getDimensions(aspect);
       const canvasA = createCanvas(width, height);
@@ -114,7 +123,7 @@ describe('BLIND WAR deterministic renderer with subtitles', () => {
       const ctxA = canvasA.getContext('2d') as unknown as RenderContext2D;
       const ctxB = canvasB.getContext('2d') as unknown as RenderContext2D;
 
-      const sampleFrame = timeline.chapters[2]!.startFrame + 60;
+      const sampleFrame = timeline.scenes[1]!.startFrame + 40;
       renderFrame(ctxA, sampleFrame, timeline, aspect, { showSubtitles: true });
       renderFrame(ctxB, sampleFrame, timeline, aspect, { showSubtitles: true });
 
@@ -122,13 +131,13 @@ describe('BLIND WAR deterministic renderer with subtitles', () => {
     }
   });
 
-  it('renders distinct frames across chapters and toggles subtitles visually', () => {
-    const timeline = buildDefaultMasterTimeline();
+  it('toggles speaker pop-in subtitles visually on canvas', () => {
+    const timeline = buildDefaultComedyTimeline();
     const { width, height } = getDimensions('16:9');
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d') as unknown as RenderContext2D;
 
-    const firstCue = timeline.chapters[0]!.cues[0]!;
+    const firstCue = timeline.lines[0]!.cues[0]!;
     const cueFrame = Math.floor(((firstCue.startSec + firstCue.endSec) / 2) * timeline.fps);
 
     renderFrame(ctx, cueFrame, timeline, '16:9', { showSubtitles: true });
