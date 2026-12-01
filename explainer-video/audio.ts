@@ -1,30 +1,31 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { PresenterId } from './presenters';
 import {
-  DIALOGUE_LINES,
-  DialogueLine,
+  DIALOGUE_TURNS,
+  DialogueTurn,
   ResolvedTimeline,
   VIDEO_FPS,
-  resolveComedyTimeline,
+  resolveTwoPlayerTimeline,
 } from './storyboard';
 
 export const AUDIO_SAMPLE_RATE = 44100;
 
-export const NEURAL_VOICE_MAP = {
-  leo: 'fr-FR-HenriNeural',
-  sam: 'fr-FR-RemyMultilingualNeural',
-} as const;
+export const PRESENTER_NEURAL_VOICES: Readonly<Record<PresenterId, string>> = {
+  alex: 'fr-FR-HenriNeural',
+  maxime: 'fr-FR-RemyMultilingualNeural',
+};
 
 export interface VoiceClipResult {
-  readonly lineId: string;
-  readonly speaker: 'leo' | 'sam';
+  readonly turnId: string;
+  readonly speaker: PresenterId;
   readonly filePath: string;
   readonly durationSec: number;
   readonly source: 'custom-mic' | 'edge-tts';
 }
 
-export interface ComedyAudioBuildResult {
+export interface TwoPlayerAudioBuildResult {
   readonly timeline: ResolvedTimeline;
   readonly masterWavPath: string;
   readonly browserMp3Path: string;
@@ -50,33 +51,29 @@ export function probeAudioDuration(filePath: string): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-/**
- * Checks explainer-video/custom-voice/ for a real mic recording matching line.id (.wav or .mp3).
- */
 export function findCustomVoiceOverride(
-  lineId: string,
+  turnId: string,
   customVoiceDir: string,
 ): string | null {
   for (const ext of ['.wav', '.mp3']) {
-    const candidate = path.join(customVoiceDir, `${lineId}${ext}`);
+    const candidate = path.join(customVoiceDir, `${turnId}${ext}`);
     if (existsSync(candidate)) return candidate;
   }
   return null;
 }
 
-function resolveLineVoiceClip(
-  line: DialogueLine,
+function resolveTurnVoiceClip(
+  turn: DialogueTurn,
   tempDir: string,
   customVoiceDir: string,
 ): VoiceClipResult {
-  // 1. Priority: real user mic recording in explainer-video/custom-voice/
-  const customPath = findCustomVoiceOverride(line.id, customVoiceDir);
+  const customPath = findCustomVoiceOverride(turn.id, customVoiceDir);
   if (customPath) {
     const dur = probeAudioDuration(customPath);
     if (dur !== null) {
       return {
-        lineId: line.id,
-        speaker: line.speaker,
+        turnId: turn.id,
+        speaker: turn.speaker,
         filePath: customPath,
         durationSec: dur,
         source: 'custom-mic',
@@ -84,27 +81,29 @@ function resolveLineVoiceClip(
     }
   }
 
-  // 2. Expressive neural French voice via edge-tts (strictly NO robotic espeak/SAPI fallback)
-  const mp3Path = path.join(tempDir, `voice-${line.id}.mp3`);
-  const voice = NEURAL_VOICE_MAP[line.speaker];
-  const args = [
-    '--voice',
-    voice,
-    `--rate=${line.rate ?? '+10%'}`,
-    `--pitch=${line.pitch ?? '+0Hz'}`,
-    '--text',
-    line.text,
-    '--write-media',
-    mp3Path,
-  ];
+  const mp3Path = path.join(tempDir, `voice-${turn.id}.mp3`);
+  const voice = PRESENTER_NEURAL_VOICES[turn.speaker];
+  const edgeRes = spawnSync(
+    'edge-tts',
+    [
+      '--voice',
+      voice,
+      `--rate=${turn.rate ?? '+5%'}`,
+      `--pitch=${turn.pitch ?? '+0Hz'}`,
+      '--text',
+      turn.text,
+      '--write-media',
+      mp3Path,
+    ],
+    { encoding: 'utf8', timeout: 20000 },
+  );
 
-  const edgeRes = spawnSync('edge-tts', args, { encoding: 'utf8', timeout: 20000 });
   if (edgeRes.status === 0 && existsSync(mp3Path)) {
     const dur = probeAudioDuration(mp3Path);
     if (dur !== null) {
       return {
-        lineId: line.id,
-        speaker: line.speaker,
+        turnId: turn.id,
+        speaker: turn.speaker,
         filePath: mp3Path,
         durationSec: dur,
         source: 'edge-tts',
@@ -115,11 +114,11 @@ function resolveLineVoiceClip(
   const stderrDetail = (edgeRes.stderr ?? '').trim().slice(0, 300);
   throw new Error(
     [
-      `Could not synthesize expressive neural voice for line "${line.id}" (${voice}).`,
-      'Robotic TTS fallbacks (espeak/SAPI) are intentionally disabled.',
+      `Could not synthesize expressive French voice for "${turn.id}" (${voice}).`,
+      'Robotic TTS fallbacks (espeak/festival/SAPI) are intentionally disabled.',
       'To fix this:',
-      '  1. Ensure "edge-tts" is installed (pip install edge-tts) and you have internet access, OR',
-      `  2. Drop your own real microphone recording at explainer-video/custom-voice/${line.id}.wav (or .mp3).`,
+      '  1. Ensure "edge-tts" is installed (pip install edge-tts) with internet access, OR',
+      `  2. Drop a real microphone recording at explainer-video/custom-voice/${turn.id}.wav (or .mp3).`,
       stderrDetail ? `edge-tts output: ${stderrDetail}` : '',
     ]
       .filter(Boolean)
@@ -127,9 +126,6 @@ function resolveLineVoiceClip(
   );
 }
 
-/**
- * Encodes stereo [-1, 1] Float32 channels into a standard 16-bit PCM WAV Buffer.
- */
 export function encodeStereoPcmWav(
   left: Float32Array,
   right: Float32Array,
@@ -170,139 +166,120 @@ function deterministicNoise(index: number): number {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
-function addToneBurst(
-  left: Float32Array,
-  right: Float32Array,
-  startSec: number,
-  durationSec: number,
-  freqHz: number,
-  gain: number,
-  pan = 0,
-  harmonicMix = 0.25,
-): void {
-  const startIdx = Math.max(0, Math.round(startSec * AUDIO_SAMPLE_RATE));
-  const count = Math.round(durationSec * AUDIO_SAMPLE_RATE);
-  const leftGain = gain * Math.sqrt((1 - pan) * 0.5);
-  const rightGain = gain * Math.sqrt((1 + pan) * 0.5);
-
-  for (let i = 0; i < count; i++) {
-    const idx = startIdx + i;
-    if (idx >= left.length) break;
-    const t = i / AUDIO_SAMPLE_RATE;
-    const norm = i / Math.max(1, count);
-    const env = Math.min(1, t / 0.01) * Math.exp(-norm * 4.5);
-    const wave =
-      Math.sin(2 * Math.PI * freqHz * t) +
-      harmonicMix * Math.sin(2 * Math.PI * freqHz * 2 * t) * 0.5;
-    left[idx] = (left[idx] ?? 0) + wave * env * leftGain;
-    right[idx] = (right[idx] ?? 0) + wave * env * rightGain;
-  }
-}
-
-function addChessClick(
+function addWoodTap(
   left: Float32Array,
   right: Float32Array,
   atSec: number,
   gain = 0.28,
+  pan = 0,
 ): void {
   const startIdx = Math.max(0, Math.round(atSec * AUDIO_SAMPLE_RATE));
-  const count = Math.round(0.055 * AUDIO_SAMPLE_RATE);
+  const count = Math.round(0.065 * AUDIO_SAMPLE_RATE);
+  const lGain = gain * Math.sqrt((1 - pan) * 0.5);
+  const rGain = gain * Math.sqrt((1 + pan) * 0.5);
   for (let i = 0; i < count; i++) {
     const idx = startIdx + i;
     if (idx >= left.length) break;
     const t = i / AUDIO_SAMPLE_RATE;
-    const env = Math.exp(-t * 85);
-    const thud = Math.sin(2 * Math.PI * (240 - t * 1800) * t);
-    const snap = deterministicNoise(idx) * Math.exp(-t * 160) * 0.45;
-    const sample = (thud * 0.75 + snap) * env * gain;
-    left[idx] = (left[idx] ?? 0) + sample;
-    right[idx] = (right[idx] ?? 0) + sample;
+    const env = Math.exp(-t * 78);
+    const body = Math.sin(2 * Math.PI * (310 - t * 1400) * t) * 0.72;
+    const knock = Math.sin(2 * Math.PI * 820 * t) * Math.exp(-t * 140) * 0.35;
+    const grain = deterministicNoise(idx) * Math.exp(-t * 190) * 0.28;
+    const s = (body + knock + grain) * env;
+    left[idx] = (left[idx] ?? 0) + s * lGain;
+    right[idx] = (right[idx] ?? 0) + s * rGain;
   }
 }
 
-function addRecordScratchAndSubDrop(
-  left: Float32Array,
-  right: Float32Array,
-  atSec: number,
-  gain = 0.32,
-): void {
-  // Vinyl record scratch (0..0.22s)
-  const scratchStart = Math.max(0, Math.round(atSec * AUDIO_SAMPLE_RATE));
-  const scratchCount = Math.round(0.22 * AUDIO_SAMPLE_RATE);
-  for (let i = 0; i < scratchCount; i++) {
-    const idx = scratchStart + i;
-    if (idx >= left.length) break;
-    const t = i / AUDIO_SAMPLE_RATE;
-    const norm = i / scratchCount;
-    const sweepFreq = 950 - norm * 750 + Math.sin(t * 90) * 180;
-    const grit = Math.sin(2 * Math.PI * sweepFreq * t) * 0.65 + deterministicNoise(idx) * 0.35;
-    const env = Math.sin(Math.PI * norm);
-    const sample = grit * env * gain * 0.7;
-    left[idx] = (left[idx] ?? 0) + sample;
-    right[idx] = (right[idx] ?? 0) + sample;
-  }
-
-  // Sub-bass impact drop (0.18..0.85s)
-  const dropStart = Math.max(0, Math.round((atSec + 0.18) * AUDIO_SAMPLE_RATE));
-  const dropCount = Math.round(0.65 * AUDIO_SAMPLE_RATE);
-  for (let i = 0; i < dropCount; i++) {
-    const idx = dropStart + i;
-    if (idx >= left.length) break;
-    const t = i / AUDIO_SAMPLE_RATE;
-    const norm = i / dropCount;
-    const freq = 115 * Math.exp(-norm * 2.4) + 36;
-    const env = Math.min(1, t / 0.008) * Math.exp(-norm * 3.8);
-    const sample = Math.sin(2 * Math.PI * freq * t) * env * gain * 1.1;
-    left[idx] = (left[idx] ?? 0) + sample;
-    right[idx] = (right[idx] ?? 0) + sample;
-  }
-}
-
-function addCartoonShieldBonk(
+function addWallThud(
   left: Float32Array,
   right: Float32Array,
   atSec: number,
   gain = 0.34,
 ): void {
   const startIdx = Math.max(0, Math.round(atSec * AUDIO_SAMPLE_RATE));
-  const count = Math.round(0.42 * AUDIO_SAMPLE_RATE);
+  const count = Math.round(0.16 * AUDIO_SAMPLE_RATE);
+  for (let i = 0; i < count; i++) {
+    const idx = startIdx + i;
+    if (idx >= left.length) break;
+    const t = i / AUDIO_SAMPLE_RATE;
+    const env = Math.min(1, t / 0.005) * Math.exp(-t * 28);
+    const low = Math.sin(2 * Math.PI * (115 - t * 340) * t) * 0.85;
+    const scrape = deterministicNoise(idx + 301) * Math.exp(-t * 95) * 0.25;
+    const s = (low + scrape) * env * gain;
+    left[idx] = (left[idx] ?? 0) + s;
+    right[idx] = (right[idx] ?? 0) + s;
+  }
+}
+
+function addScanHum(
+  left: Float32Array,
+  right: Float32Array,
+  startSec: number,
+  durationSec: number,
+  gain = 0.14,
+): void {
+  const startIdx = Math.max(0, Math.round(startSec * AUDIO_SAMPLE_RATE));
+  const count = Math.round(durationSec * AUDIO_SAMPLE_RATE);
+  for (let i = 0; i < count; i++) {
+    const idx = startIdx + i;
+    if (idx >= left.length) break;
+    const t = i / AUDIO_SAMPLE_RATE;
+    const norm = i / Math.max(1, count);
+    const env = Math.sin(Math.PI * norm);
+    const freq = 340 + norm * 220;
+    const s =
+      (Math.sin(2 * Math.PI * freq * t) * 0.65 + Math.sin(2 * Math.PI * freq * 1.5 * t) * 0.35) *
+      env *
+      gain;
+    left[idx] = (left[idx] ?? 0) + s;
+    right[idx] = (right[idx] ?? 0) + s;
+  }
+}
+
+function addXBlastThump(
+  left: Float32Array,
+  right: Float32Array,
+  atSec: number,
+  gain = 0.34,
+): void {
+  const startIdx = Math.max(0, Math.round(atSec * AUDIO_SAMPLE_RATE));
+  const count = Math.round(0.45 * AUDIO_SAMPLE_RATE);
+  let lp = 0;
   for (let i = 0; i < count; i++) {
     const idx = startIdx + i;
     if (idx >= left.length) break;
     const t = i / AUDIO_SAMPLE_RATE;
     const norm = i / count;
-    const env = Math.min(1, t / 0.004) * Math.exp(-norm * 6.5);
-    // Metallic clang + comedic pitch-bend boing
-    const clang =
-      Math.sin(2 * Math.PI * 520 * t) * 0.5 +
-      Math.sin(2 * Math.PI * 812 * t) * 0.35 +
-      Math.sin(2 * Math.PI * (220 + Math.sin(t * 42) * 45) * t) * 0.45;
-    const sample = clang * env * gain;
-    left[idx] = (left[idx] ?? 0) + sample;
-    right[idx] = (right[idx] ?? 0) + sample;
+    const env = Math.min(1, t / 0.008) * Math.exp(-norm * 4.8);
+    const sub = Math.sin(2 * Math.PI * (120 * Math.exp(-norm * 2.5) + 38) * t) * 0.85;
+    lp = lp + 0.14 * (deterministicNoise(idx + 719) - lp);
+    const s = (sub + lp * 0.45) * env * gain;
+    left[idx] = (left[idx] ?? 0) + s;
+    right[idx] = (right[idx] ?? 0) + s;
   }
 }
 
-function addWhooshSweep(
+function addShieldShatter(
   left: Float32Array,
   right: Float32Array,
-  startSec: number,
-  durationSec: number,
-  gain = 0.16,
+  atSec: number,
+  gain = 0.24,
 ): void {
-  const startIdx = Math.max(0, Math.round(startSec * AUDIO_SAMPLE_RATE));
-  const count = Math.round(durationSec * AUDIO_SAMPLE_RATE);
-  let lp = 0;
+  const startIdx = Math.max(0, Math.round(atSec * AUDIO_SAMPLE_RATE));
+  const count = Math.round(0.38 * AUDIO_SAMPLE_RATE);
+  const freqs = [1380, 1820, 2410, 3120];
   for (let i = 0; i < count; i++) {
     const idx = startIdx + i;
     if (idx >= left.length) break;
-    const norm = i / Math.max(1, count);
-    const env = Math.sin(Math.PI * norm);
-    const alpha = 0.05 + 0.2 * Math.sin(Math.PI * norm);
-    lp = lp + alpha * (deterministicNoise(idx + 511) - lp);
-    const sample = lp * env * gain;
-    left[idx] = (left[idx] ?? 0) + sample;
-    right[idx] = (right[idx] ?? 0) + sample;
+    const t = i / AUDIO_SAMPLE_RATE;
+    const env = Math.exp(-t * 14);
+    let glass = 0;
+    for (const f of freqs) glass += Math.sin(2 * Math.PI * f * t) * 0.25;
+    const sparkle = deterministicNoise(idx + 997) * Math.exp(-t * 24) * 0.45;
+    const s = (glass + sparkle) * env * gain;
+    left[idx] = (left[idx] ?? 0) + s;
+    right[idx] = (right[idx] ?? 0) + s;
   }
 }
 
@@ -310,10 +287,9 @@ export function computeVoiceDuckGain(
   timeSec: number,
   speechWindows: ReadonlyArray<{ startSec: number; endSec: number }>,
 ): number {
-  const fadeTime = 0.14;
+  const fadeTime = 0.16;
   const duckFloor = 0.22;
   let minGain = 1;
-
   for (const win of speechWindows) {
     if (timeSec >= win.startSec - fadeTime && timeSec <= win.endSec + fadeTime) {
       if (timeSec < win.startSec) {
@@ -332,11 +308,7 @@ export function computeVoiceDuckGain(
   return minGain;
 }
 
-/**
- * Generates deterministic stereo PCM WAV with subtle dual-world ambient music
- * and punchy comedy/tactical SFX synced to each dialogue beat.
- */
-export function synthesizeComedyBedAndSfx(timeline: ResolvedTimeline): {
+export function synthesizeTwoPlayerFoleyAndMusic(timeline: ResolvedTimeline): {
   left: Float32Array;
   right: Float32Array;
 } {
@@ -344,77 +316,75 @@ export function synthesizeComedyBedAndSfx(timeline: ResolvedTimeline): {
   const numSamples = Math.max(1, Math.round(totalSec * AUDIO_SAMPLE_RATE));
   const musicLeft = new Float32Array(numSamples);
   const musicRight = new Float32Array(numSamples);
-  const sfxLeft = new Float32Array(numSamples);
-  const sfxRight = new Float32Array(numSamples);
+  const foleyLeft = new Float32Array(numSamples);
+  const foleyRight = new Float32Array(numSamples);
 
-  const speechWindows = timeline.lines.map((l) => ({
-    startSec: l.startFrame / timeline.fps,
-    endSec: l.startFrame / timeline.fps + l.spokenDurationSec,
+  const speechWindows = timeline.turns.map((t) => ({
+    startSec: t.startFrame / timeline.fps,
+    endSec: t.startFrame / timeline.fps + t.spokenDurationSec,
   }));
 
-  // 1. Subtle dual-world upbeat tactical bed
-  const arpNotes = [293.66, 349.23, 440.0, 523.25, 440.0, 392.0];
-  const stepDur = 0.36;
+  const scale = [220.0, 261.63, 329.63, 392.0, 329.63, 293.66];
+  const stepDur = 0.5;
+  let roomLp = 0;
+
   for (let i = 0; i < numSamples; i++) {
     const t = i / AUDIO_SAMPLE_RATE;
-    const fadeIn = Math.min(1, t / 0.35);
-    const fadeOut = Math.min(1, Math.max(0, (totalSec - t) / 0.8));
+    const fadeIn = Math.min(1, t / 0.8);
+    const fadeOut = Math.min(1, Math.max(0, (totalSec - t) / 1.0));
     const duck = computeVoiceDuckGain(t, speechWindows);
     const env = fadeIn * fadeOut * duck;
 
-    const bassFreq = t % 4 < 2 ? 73.42 : 65.41;
-    const bass = Math.sin(2 * Math.PI * bassFreq * t) * 0.13;
+    const bassFreq = t % 10 < 5 ? 55.0 : 43.65;
+    const drone = Math.sin(2 * Math.PI * bassFreq * t) * 0.12;
     const stepIdx = Math.floor(t / stepDur);
     const localStepT = t - stepIdx * stepDur;
-    const noteHz = arpNotes[stepIdx % arpNotes.length] ?? 440;
-    const pluck = Math.sin(2 * Math.PI * noteHz * t) * Math.exp(-localStepT * 6.5) * 0.075;
-    const pan = stepIdx % 2 === 0 ? -0.35 : 0.35;
+    const noteHz = scale[stepIdx % scale.length] ?? 261.63;
+    const pluck = Math.sin(2 * Math.PI * noteHz * t) * Math.exp(-localStepT * 5.0) * 0.07;
 
-    musicLeft[i] = (bass + pluck * (1 - pan * 0.5)) * env;
-    musicRight[i] = (bass + pluck * (1 + pan * 0.5)) * env;
+    roomLp = roomLp + 0.015 * (deterministicNoise(i + 41) - roomLp);
+    const roomTone = roomLp * 0.008;
+
+    musicLeft[i] = (drone + pluck) * env + roomTone;
+    musicRight[i] = (drone + pluck) * env + roomTone;
   }
 
-  // 2. Comedy & tactical SFX triggered by DialogueLine.sfxCue
-  for (const line of timeline.lines) {
-    const s = line.startFrame / timeline.fps;
-    switch (line.sfxCue) {
-      case 'bass-drop':
-        addRecordScratchAndSubDrop(sfxLeft, sfxRight, s + 0.05, 0.28);
+  for (const turn of timeline.turns) {
+    const s = turn.startFrame / timeline.fps;
+    const d = turn.durationFrames / timeline.fps;
+    switch (turn.sfxCue) {
+      case 'setup-taps':
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.2, 0.26, -0.3);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.45, 0.28, 0.25);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.7, 0.26, -0.15);
         break;
-      case 'chess-click':
-        addChessClick(sfxLeft, sfxRight, s + 0.25, 0.3);
+      case 'mask-snap':
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.35, 0.26, 0.1);
         break;
-      case 'mask-whoosh':
-        addWhooshSweep(sfxLeft, sfxRight, s + 0.15, 0.7, 0.18);
-        addToneBurst(sfxLeft, sfxRight, s + 0.35, 0.8, 329.63, 0.14, 0.35);
+      case 'revelateur-scan':
+        addScanHum(foleyLeft, foleyRight, s + d * 0.22, 1.3, 0.15);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.6, 0.26, 0);
         break;
-      case 'record-scratch':
-        addRecordScratchAndSubDrop(sfxLeft, sfxRight, s + 0.02, 0.35);
+      case 'wall-and-phase':
+        addWallThud(foleyLeft, foleyRight, s + d * 0.22, 0.36);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.65, 0.26, -0.1);
         break;
-      case 'stalker-radar':
-        addChessClick(sfxLeft, sfxRight, s + 0.2, 0.26);
-        addToneBurst(sfxLeft, sfxRight, s + 0.55, 0.4, 880.0, 0.14, 0.2, 0.1);
-        addToneBurst(sfxLeft, sfxRight, s + 0.95, 0.4, 987.77, 0.13, -0.2, 0.1);
+      case 'x-blast':
+        addXBlastThump(foleyLeft, foleyRight, s + d * 0.38, 0.35);
         break;
-      case 'card-slam':
-        addWhooshSweep(sfxLeft, sfxRight, s + 0.1, 0.45, 0.2);
-        addToneBurst(sfxLeft, sfxRight, s + 0.4, 0.65, 523.25, 0.16, 0.3);
-        addChessClick(sfxLeft, sfxRight, s + 1.1, 0.22);
-        addChessClick(sfxLeft, sfxRight, s + 1.5, 0.22);
+      case 'shield-and-throw':
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.22, 0.26, -0.25);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.62, 0.3, 0.1);
         break;
-      case 'shield-bonk':
-        addCartoonShieldBonk(sfxLeft, sfxRight, s + Math.max(0.4, line.spokenDurationSec * 0.55), 0.35);
+      case 'provoke-redirect':
+        addScanHum(foleyLeft, foleyRight, s + d * 0.25, 1.2, 0.15);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.55, 0.28, 0.2);
         break;
-      case 'royal-chime':
-        addToneBurst(sfxLeft, sfxRight, s + 0.15, 1.0, 440.0, 0.16, -0.25);
-        addToneBurst(sfxLeft, sfxRight, s + 0.22, 1.0, 659.25, 0.15, 0.25);
+      case 'shatter-victory':
+        addShieldShatter(foleyLeft, foleyRight, s + d * 0.18, 0.28);
+        addWoodTap(foleyLeft, foleyRight, s + d * 0.45, 0.32, 0);
         break;
-      case 'outro-chord':
-        addToneBurst(sfxLeft, sfxRight, s + 0.1, 1.4, 293.66, 0.15, -0.35);
-        addToneBurst(sfxLeft, sfxRight, s + 0.16, 1.4, 440.0, 0.15, 0.35);
-        addToneBurst(sfxLeft, sfxRight, s + 0.22, 1.5, 587.33, 0.15, 0);
-        break;
-      case 'none':
+      default:
         break;
     }
   }
@@ -422,22 +392,13 @@ export function synthesizeComedyBedAndSfx(timeline: ResolvedTimeline): {
   const outLeft = new Float32Array(numSamples);
   const outRight = new Float32Array(numSamples);
   for (let i = 0; i < numSamples; i++) {
-    outLeft[i] = Math.tanh((musicLeft[i] ?? 0) + (sfxLeft[i] ?? 0));
-    outRight[i] = Math.tanh((musicRight[i] ?? 0) + (sfxRight[i] ?? 0));
+    outLeft[i] = Math.tanh((musicLeft[i] ?? 0) + (foleyLeft[i] ?? 0));
+    outRight[i] = Math.tanh((musicRight[i] ?? 0) + (foleyRight[i] ?? 0));
   }
-
   return { left: outLeft, right: outRight };
 }
 
-/**
- * Extracts a normalized [0..1] per-frame RMS amplitude envelope from a mono/stereo audio file
- * so character avatars bounce & animate mouths in exact sync with speech.
- */
-function extractPerFrameAmplitudeEnvelope(
-  voiceMixWavPath: string,
-  totalFrames: number,
-  fps: number,
-): number[] {
+function extractClipEnvelope(filePath: string, fps: number): number[] {
   const probeRate = 8000;
   const res = spawnSync(
     'ffmpeg',
@@ -445,7 +406,7 @@ function extractPerFrameAmplitudeEnvelope(
       '-v',
       'error',
       '-i',
-      voiceMixWavPath,
+      filePath,
       '-ac',
       '1',
       '-ar',
@@ -454,19 +415,18 @@ function extractPerFrameAmplitudeEnvelope(
       's16le',
       'pipe:1',
     ],
-    { maxBuffer: 64 * 1024 * 1024, timeout: 15000 },
+    { maxBuffer: 32 * 1024 * 1024, timeout: 15000 },
   );
-
   if (res.status !== 0 || !res.stdout || res.stdout.length < 4) {
-    return Array.from({ length: totalFrames }, () => 0.3);
+    return [];
   }
-
   const pcm = res.stdout;
   const totalSamples = Math.floor(pcm.length / 2);
   const samplesPerFrame = probeRate / fps;
-  const envelope: number[] = [];
+  const frameCount = Math.ceil(totalSamples / samplesPerFrame);
+  const env: number[] = [];
 
-  for (let f = 0; f < totalFrames; f++) {
+  for (let f = 0; f < frameCount; f++) {
     const start = Math.floor(f * samplesPerFrame);
     const end = Math.min(totalSamples, Math.floor((f + 1) * samplesPerFrame));
     let sumSq = 0;
@@ -477,113 +437,90 @@ function extractPerFrameAmplitudeEnvelope(
       count++;
     }
     const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
-    // Boost and clamp into crisp [0..1] mouth-open range
-    envelope.push(Number(Math.min(1, rms * 4.5).toFixed(3)));
+    env.push(Number(Math.min(1, rms * 4.5).toFixed(3)));
   }
-
-  return envelope;
+  return env;
 }
 
-/**
- * Full comedy audio pipeline:
- * 1. Load custom mic recordings or synthesize expressive neural French voices
- * 2. Measure exact durations & resolve dynamic timeline
- * 3. Mix dialogue-only track to extract per-frame RMS amplitude envelope
- * 4. Synthesize procedural comedy SFX & ducked ambient music
- * 5. Mix master stereo WAV + browser MP3
- */
-export function buildComedyAudioAndTimeline(options: {
+export function buildTwoPlayerAudioAndTimeline(options: {
   tempDir: string;
   customVoiceDir: string;
   browserMp3Path: string;
   srtPath: string;
-}): ComedyAudioBuildResult {
+}): TwoPlayerAudioBuildResult {
   mkdirSync(options.tempDir, { recursive: true });
   mkdirSync(path.dirname(options.browserMp3Path), { recursive: true });
 
-  const clips: VoiceClipResult[] = DIALOGUE_LINES.map((line) =>
-    resolveLineVoiceClip(line, options.tempDir, options.customVoiceDir),
+  const clips: VoiceClipResult[] = DIALOGUE_TURNS.map((turn) =>
+    resolveTurnVoiceClip(turn, options.tempDir, options.customVoiceDir),
   );
 
   const durationsById: Record<string, number> = {};
   for (const clip of clips) {
-    durationsById[clip.lineId] = clip.durationSec;
+    durationsById[clip.turnId] = clip.durationSec;
   }
 
-  const preliminaryTimeline = resolveComedyTimeline(durationsById, {
+  const baseTimeline = resolveTwoPlayerTimeline(durationsById, {
     fps: VIDEO_FPS,
-    masterAudioPath: '/blind-war-audio.mp3',
-    srtPath: '/blind-war-how-to-play.srt',
+    masterAudioPath: '/blind-war-promo-audio.mp3',
+    srtPath: '/blind-war-promo.srt',
   });
 
-  const totalSec = preliminaryTimeline.totalFrames / preliminaryTimeline.fps;
-
-  // Build dialogue-only track first to extract accurate per-frame RMS lip-sync envelope
-  const voiceInputs: string[] = ['-y'];
-  const voiceFilters: string[] = [];
-  const voiceLabels: string[] = [];
+  // Build per-speaker RMS amplitude envelopes directly from each voice clip
+  const alexEnv = new Array<number>(baseTimeline.totalFrames).fill(0);
+  const maximeEnv = new Array<number>(baseTimeline.totalFrames).fill(0);
 
   clips.forEach((clip, idx) => {
-    const line = preliminaryTimeline.lines[idx];
-    if (!line) return;
-    voiceInputs.push('-i', clip.filePath);
-    const delayMs = Math.max(0, Math.round((line.startFrame / preliminaryTimeline.fps) * 1000));
-    const label = `[v${idx}]`;
-    voiceFilters.push(`[${idx}:a]adelay=${delayMs}|${delayMs},volume=1.35${label}`);
-    voiceLabels.push(label);
+    const turn = baseTimeline.turns[idx];
+    if (!turn) return;
+    const clipEnv = extractClipEnvelope(clip.filePath, baseTimeline.fps);
+    const targetArr = clip.speaker === 'alex' ? alexEnv : maximeEnv;
+    for (let f = 0; f < clipEnv.length; f++) {
+      const globalF = turn.startFrame + f;
+      if (globalF < targetArr.length) {
+        targetArr[globalF] = clipEnv[f] ?? 0;
+      }
+    }
   });
 
-  const voiceOnlyWavPath = path.join(options.tempDir, 'voice-only.wav');
-  const voiceMixRes = spawnSync(
-    'ffmpeg',
-    [
-      ...voiceInputs,
-      '-filter_complex',
-      `${voiceFilters.join(';')};${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:duration=longest:normalize=0,alimiter=limit=0.95[vout]`,
-      '-map',
-      '[vout]',
-      '-t',
-      totalSec.toFixed(3),
-      '-ar',
-      String(AUDIO_SAMPLE_RATE),
-      '-ac',
-      '2',
-      voiceOnlyWavPath,
-    ],
-    { encoding: 'utf8', timeout: 30000 },
-  );
-
-  if (voiceMixRes.status !== 0) {
-    throw new Error(`ffmpeg dialogue mix failed:\n${voiceMixRes.stderr}`);
-  }
-
-  const amplitudeEnvelope = extractPerFrameAmplitudeEnvelope(
-    voiceOnlyWavPath,
-    preliminaryTimeline.totalFrames,
-    preliminaryTimeline.fps,
-  );
-
   const timeline: ResolvedTimeline = {
-    ...preliminaryTimeline,
-    amplitudeEnvelope,
+    ...baseTimeline,
+    speakerEnvelopes: { alex: alexEnv, maxime: maximeEnv },
   };
 
-  // Synthesize procedural comedy SFX & ducked music
-  const { left, right } = synthesizeComedyBedAndSfx(timeline);
-  const bedWavPath = path.join(options.tempDir, 'comedy-bed-sfx.wav');
+  const { left, right } = synthesizeTwoPlayerFoleyAndMusic(timeline);
+  const bedWavPath = path.join(options.tempDir, 'tabletop-foley-music.wav');
   writeFileSync(bedWavPath, encodeStereoPcmWav(left, right, AUDIO_SAMPLE_RATE));
 
   const masterWavPath = path.join(options.tempDir, 'master-mix.wav');
-  const finalMixRes = spawnSync(
+  const totalSec = timeline.totalFrames / timeline.fps;
+
+  const ffmpegInputs: string[] = ['-y', '-i', bedWavPath];
+  const filterSteps: string[] = ['[0:a]volume=1.0[bed]'];
+  const mixLabels: string[] = ['[bed]'];
+
+  clips.forEach((clip, idx) => {
+    const turn = timeline.turns[idx];
+    if (!turn) return;
+    ffmpegInputs.push('-i', clip.filePath);
+    const delayMs = Math.max(0, Math.round((turn.startFrame / timeline.fps) * 1000));
+    const inputIdx = idx + 1;
+    const label = `[v${idx}]`;
+    filterSteps.push(`[${inputIdx}:a]adelay=${delayMs}|${delayMs},volume=1.35${label}`);
+    mixLabels.push(label);
+  });
+
+  const filterComplex = [
+    ...filterSteps,
+    `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0,alimiter=limit=0.95[outa]`,
+  ].join(';');
+
+  const mixRes = spawnSync(
     'ffmpeg',
     [
-      '-y',
-      '-i',
-      bedWavPath,
-      '-i',
-      voiceOnlyWavPath,
+      ...ffmpegInputs,
       '-filter_complex',
-      '[0:a][1:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[outa]',
+      filterComplex,
       '-map',
       '[outa]',
       '-t',
@@ -597,8 +534,8 @@ export function buildComedyAudioAndTimeline(options: {
     { encoding: 'utf8', timeout: 30000 },
   );
 
-  if (finalMixRes.status !== 0) {
-    throw new Error(`ffmpeg final master mix failed:\n${finalMixRes.stderr}`);
+  if (mixRes.status !== 0) {
+    throw new Error(`ffmpeg two-player audio mix failed:\n${mixRes.stderr}`);
   }
 
   const mp3Res = spawnSync(

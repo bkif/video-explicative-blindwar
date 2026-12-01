@@ -41,9 +41,9 @@ export function App() {
           type="button"
           className="bw-btn bw-btn-subtle"
           onClick={() => setModalOpen(true)}
-          aria-label="Ouvrir le tutoriel vidéo Comment jouer / How to Play"
+          aria-label="Ouvrir la vidéo Découvrir le jeu"
         >
-          Comment jouer / How to Play
+          Découvrir le jeu / Vidéo
         </button>
       </header>
 

@@ -1,41 +1,40 @@
+import { computeCameraTransform } from './camera';
+import { drawFoldingPrivacyScreen, drawHumanPresenter } from './presenters';
 import {
   BoardRect,
-  PieceFaction,
-  PieceType,
+  TabletopPiece,
   TileHighlight,
   boardSquareCenter,
   clamp,
-  computeScreenShake,
-  drawBoard9x9,
-  drawChapterProgressBar,
-  drawChessPiece,
-  drawComicCallout,
-  drawPowerCard,
-  drawShieldBounceImpact,
-  drawStalkerPawnTether,
-  easeInOutQuart,
-  easeOutBack,
+  drawAnnouncementBadge,
+  drawBombardierXBlast,
+  drawPhysicalPiece,
+  drawPhysicalWallToken,
+  drawPlayerHand,
+  drawProvocateurTether,
+  drawRevealScan3x3,
+  drawSequenceProgressBar,
+  drawTabletopBoard9x9,
+  drawThrowArc,
+  drawTitleStamp,
+  easeInOutCubic,
   easeOutCubic,
   lerp,
 } from './primitives';
 import {
-  ActiveBeatState,
+  ActiveTurnState,
   ResolvedTimeline,
-  getBeatAtFrame,
+  getTurnAtFrame,
 } from './storyboard';
 import { drawSubtitleOverlay, getActiveSubtitleCue } from './subtitles';
 import {
   AspectMode,
-  BLIND_WAR_THEME,
   FONT_DISPLAY,
   FONT_MONO,
-  FONT_SANS,
   RenderContext2D,
-  drawAnimeSpeedLines,
-  drawCharacterAvatar,
-  drawSplitDualityBackground,
+  TABLETOP_THEME,
+  drawTabletopEnvironment,
   drawTextWithShadow,
-  drawWingedMasqueradeEmblem,
   getDimensions,
   traceRoundedRect,
 } from './theme';
@@ -45,14 +44,13 @@ export interface RenderOptions {
 }
 
 interface LayoutZones {
-  width: number;
-  height: number;
-  isVertical: boolean;
-  boardRect: BoardRect;
-  panelRect: { x: number; y: number; w: number; h: number };
-  headerY: number;
-  leoAvatar: { cx: number; cy: number; r: number };
-  samAvatar: { cx: number; cy: number; r: number };
+  readonly width: number;
+  readonly height: number;
+  readonly isVertical: boolean;
+  readonly boardRect: BoardRect;
+  readonly headerY: number;
+  readonly alexPos: { cx: number; cy: number; scale: number };
+  readonly maximePos: { cx: number; cy: number; scale: number };
 }
 
 function computeLayout(aspectRatio: AspectMode): LayoutZones {
@@ -64,11 +62,10 @@ function computeLayout(aspectRatio: AspectMode): LayoutZones {
       width,
       height,
       isVertical: false,
-      headerY: 56,
-      boardRect: { x: 185, y: 158, size: 685 },
-      panelRect: { x: 935, y: 158, w: 825, h: 685 },
-      leoAvatar: { cx: 94, cy: 310, r: 58 },
-      samAvatar: { cx: 94, cy: 560, r: 58 },
+      headerY: 54,
+      boardRect: { x: 615, y: 158, size: 690 },
+      alexPos: { cx: 345, cy: 495, scale: 1.35 },
+      maximePos: { cx: 1575, cy: 495, scale: 1.35 },
     };
   }
 
@@ -76,11 +73,10 @@ function computeLayout(aspectRatio: AspectMode): LayoutZones {
     width,
     height,
     isVertical: true,
-    headerY: 74,
-    boardRect: { x: 185, y: 215, size: 710 },
-    panelRect: { x: 76, y: 955, w: 928, h: 590 },
-    leoAvatar: { cx: 96, cy: 365, r: 54 },
-    samAvatar: { cx: 984, cy: 365, r: 54 },
+    headerY: 80,
+    boardRect: { x: 145, y: 455, size: 790 },
+    alexPos: { cx: 240, cy: 295, scale: 1.05 },
+    maximePos: { cx: 840, cy: 295, scale: 1.05 },
   };
 }
 
@@ -93,685 +89,364 @@ function drawTopBanner(
   layout: LayoutZones,
   label: string,
   headline: string,
+  cameraLabel: string,
 ): void {
   const { width, isVertical, headerY } = layout;
+  const barW = isVertical ? width - 72 : 820;
+  const barH = isVertical ? 100 : 84;
+
   ctx.save();
-  const barW = isVertical ? width - 64 : 980;
-  const barH = isVertical ? 112 : 96;
-  traceRoundedRect(ctx, width / 2 - barW / 2, headerY - 40, barW, barH, 20);
-  ctx.fillStyle = 'rgba(10, 8, 22, 0.86)';
+  traceRoundedRect(ctx, width / 2 - barW / 2, headerY - 34, barW, barH, 16);
+  ctx.fillStyle = TABLETOP_THEME.obsidianPill;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(212, 160, 57, 0.45)';
+  ctx.strokeStyle = 'rgba(207, 160, 73, 0.5)';
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  drawTextWithShadow(ctx, `${label}  ·  BLIND WAR BY MHLGAMES`, width / 2, headerY - 14, {
-    font: `700 13px ${FONT_MONO}`,
-    color: BLIND_WAR_THEME.goldBright,
-    maxWidth: barW - 40,
+  drawTextWithShadow(ctx, `${label}  ·  CAM: ${cameraLabel}`, width / 2, headerY - 11, {
+    font: `700 12px ${FONT_MONO}`,
+    color: TABLETOP_THEME.goldBright,
+    maxWidth: barW - 36,
   });
-
-  drawTextWithShadow(ctx, headline, width / 2, headerY + 26, {
-    font: `800 ${isVertical ? 34 : 36}px ${FONT_DISPLAY}`,
-    color: BLIND_WAR_THEME.textLight,
-    shadowColor: 'rgba(124, 58, 237, 0.7)',
-    shadowBlur: 16,
-    maxWidth: barW - 48,
+  drawTextWithShadow(ctx, headline, width / 2, headerY + 23, {
+    font: `700 ${isVertical ? 28 : 30}px ${FONT_DISPLAY}`,
+    color: TABLETOP_THEME.textLight,
+    maxWidth: barW - 44,
   });
   ctx.restore();
 }
 
-function drawPanelFrame(
-  ctx: RenderContext2D,
-  rect: { x: number; y: number; w: number; h: number },
-  accent: string,
-): void {
-  ctx.save();
-  traceRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 24);
-  const bg = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
-  bg.addColorStop(0, 'rgba(17, 13, 36, 0.90)');
-  bg.addColorStop(1, 'rgba(9, 7, 20, 0.94)');
-  ctx.fillStyle = bg;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-  ctx.shadowBlur = 22;
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function renderColdOpenScene(
+function renderBoardAction(
   ctx: RenderContext2D,
   layout: LayoutZones,
-  beat: ActiveBeatState,
-  timeSec: number,
+  active: ActiveTurnState,
 ): void {
-  const { width, height, boardRect, panelRect, isVertical } = layout;
-  const lineId = beat.line.id;
-  const lineT = beat.lineProgress;
+  const { boardRect } = layout;
+  const t = active.localProgress;
+  const actionKind = active.turn.boardActions[0]?.kind ?? 'setup';
 
-  const isHookLine = lineId === '01-leo';
-  const isMaskFlip = lineId === '03-leo';
+  if (actionKind === 'setup') {
+    const highlights: TileHighlight[] = [];
+    for (let c = 0; c < 9; c++) {
+      highlights.push({ col: c, row: 7, color: TABLETOP_THEME.goldBright, alpha: 0.16 });
+      highlights.push({ col: c, row: 8, color: TABLETOP_THEME.goldBright, alpha: 0.16 });
+      highlights.push({ col: c, row: 0, color: TABLETOP_THEME.scanCyan, alpha: 0.16 });
+      highlights.push({ col: c, row: 1, color: TABLETOP_THEME.scanCyan, alpha: 0.16 });
+    }
+    drawTabletopBoard9x9(ctx, boardRect, highlights);
 
-  drawSplitDualityBackground(ctx, width, height, isHookLine ? 0.5 : 0.2, timeSec, 0.9);
+    const nearArmy: readonly TabletopPiece[] = [
+      { id: 'n1', col: 1, row: 8, owner: 'near', role: 'Builder', isMasked: false },
+      { id: 'n2', col: 3, row: 8, owner: 'near', role: 'Gardien', isMasked: false },
+      { id: 'n3', col: 5, row: 8, owner: 'near', role: 'Bombardier', isMasked: false },
+      { id: 'n4', col: 7, row: 8, owner: 'near', role: 'Bodybuilder', isMasked: false },
+      { id: 'n5', col: 2, row: 7, owner: 'near', role: 'Révélateur', isMasked: false },
+      { id: 'n6', col: 4, row: 7, owner: 'near', role: 'Phantom', isMasked: false },
+      { id: 'n7', col: 6, row: 7, owner: 'near', role: 'Provocateur', isMasked: false },
+      { id: 'n8', col: 8, row: 7, owner: 'near', role: 'Dummy', isMasked: false },
+    ];
+    const farArmy: readonly TabletopPiece[] = [
+      { id: 'f1', col: 1, row: 0, owner: 'far', role: 'Builder', isMasked: true },
+      { id: 'f2', col: 3, row: 0, owner: 'far', role: 'Bombardier', isMasked: true },
+      { id: 'f3', col: 5, row: 0, owner: 'far', role: 'Gardien', isMasked: true },
+      { id: 'f4', col: 7, row: 0, owner: 'far', role: 'Dummy', isMasked: true },
+      { id: 'f5', col: 2, row: 1, owner: 'far', role: 'Phantom', isMasked: true },
+      { id: 'f6', col: 4, row: 1, owner: 'far', role: 'Révélateur', isMasked: true },
+      { id: 'f7', col: 6, row: 1, owner: 'far', role: 'Provocateur', isMasked: true },
+      { id: 'f8', col: 8, row: 1, owner: 'far', role: 'Dummy', isMasked: true },
+    ];
 
-  if (isHookLine) {
-    // Anti-scroll 2s cold open: speed-lines + dramatic zoom on disguised Queen
-    const zoom = 1 + 0.08 * easeOutCubic(seg(lineT, 0, 0.4));
-    const shake = computeScreenShake((1 - seg(lineT, 0.05, 0.35)) * 12, timeSec);
-    ctx.save();
-    ctx.translate(width / 2 + shake.dx, height / 2 + shake.dy);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-width / 2, -height / 2);
-
-    drawAnimeSpeedLines(
-      ctx,
-      width,
-      height,
-      boardRect.x + boardRect.size / 2,
-      boardRect.y + boardRect.size / 2,
-      0.55,
-      'rgba(244, 63, 94, 0.28)',
-      timeSec,
-    );
-
-    drawBoard9x9(ctx, boardRect, {
-      highlights: [{ col: 4, row: 4, color: BLIND_WAR_THEME.royalCrimson, alpha: 0.45 }],
-      showGridBadge: true,
+    nearArmy.forEach((p, i) => {
+      const a = easeOutCubic(seg(t, i * 0.05, 0.18));
+      const pos = boardSquareCenter(boardRect, p.col, p.row);
+      drawPhysicalPiece(ctx, pos.cx, pos.cy, pos.cellSize, p, { lift: (1 - a) * 0.7, alpha: a });
+    });
+    farArmy.forEach((p, i) => {
+      const a = easeOutCubic(seg(t, 0.25 + i * 0.05, 0.18));
+      const pos = boardSquareCenter(boardRect, p.col, p.row);
+      drawPhysicalPiece(ctx, pos.cx, pos.cy, pos.cellSize, p, { lift: (1 - a) * 0.7, alpha: a });
     });
 
-    const qPos = boardSquareCenter(boardRect, 4, 4);
-    const maskLift = easeOutCubic(seg(lineT, 0.15, 0.35));
-    drawChessPiece(ctx, qPos.cx, qPos.cy, qPos.cellSize, 'queen', 'dark', {
-      masked: true,
-      maskLift,
-      scale: 1 + 0.35 * maskLift,
-      glowColor: BLIND_WAR_THEME.royalCrimson,
-      timeSec,
-    });
-
-    const kPos = boardSquareCenter(boardRect, 3, 6);
-    drawChessPiece(ctx, kPos.cx, kPos.cy, kPos.cellSize, 'knight', 'light', { timeSec });
-
-    drawComicCallout(
-      ctx,
-      qPos.cx,
-      qPos.cy - 92,
-      'PIÈGE FATAL !',
-      seg(lineT, 0.22, 0.25),
-      BLIND_WAR_THEME.royalCrimson,
-      -0.08,
-    );
-
-    ctx.restore();
-
-    // Right / Bottom POV Hook Card
-    drawPanelFrame(ctx, panelRect, BLIND_WAR_THEME.royalCrimson);
-    const cx = panelRect.x + panelRect.w / 2;
-    drawWingedMasqueradeEmblem(ctx, cx, panelRect.y + panelRect.h * 0.35, isVertical ? 0.95 : 1.05, maskLift * 0.4, timeSec);
-    drawTextWithShadow(ctx, 'POV : UN PION "GRATUIT"', cx, panelRect.y + panelRect.h * 0.68, {
-      font: `800 ${isVertical ? 32 : 34}px ${FONT_DISPLAY}`,
-      color: BLIND_WAR_THEME.goldBright,
-      maxWidth: panelRect.w - 60,
-    });
-    drawTextWithShadow(ctx, '…sauf que c’était une Reine masquée.', cx, panelRect.y + panelRect.h * 0.78, {
-      font: `600 ${isVertical ? 22 : 24}px ${FONT_SANS}`,
-      color: BLIND_WAR_THEME.textSoft,
-      maxWidth: panelRect.w - 60,
-    });
+    // Folding privacy screens lifted as setup completes
+    const screenOpen = 1 - seg(t, 0.72, 0.24);
+    drawFoldingPrivacyScreen(ctx, boardRect.x + boardRect.size / 2, boardRect.y + boardRect.size * 0.68, boardRect.size * 0.78, screenOpen);
+    drawFoldingPrivacyScreen(ctx, boardRect.x + boardRect.size / 2, boardRect.y + boardRect.size * 0.32, boardRect.size * 0.78, screenOpen);
     return;
   }
 
-  // Lines 02-sam & 03-leo: 9x9 board + Fog of Deception toggle
-  const disguiseT = isMaskFlip ? easeInOutQuart(seg(lineT, 0.08, 0.42)) : 0;
-  drawBoard9x9(ctx, boardRect, { showGridBadge: true });
+  if (actionKind === 'ots-flip') {
+    const flipToFar = t > 0.55;
+    drawTabletopBoard9x9(ctx, boardRect);
 
-  const lightPieces: ReadonlyArray<{ type: PieceType; col: number; row: number }> = [
-    { type: 'rook', col: 0, row: 8 },
-    { type: 'knight', col: 3, row: 6 },
-    { type: 'queen', col: 3, row: 7 },
-    { type: 'king', col: 4, row: 8 },
-    { type: 'pawn', col: 4, row: 6 },
-    { type: 'pawn', col: 6, row: 6 },
-  ];
-  const darkPieces: ReadonlyArray<{ type: PieceType; col: number; row: number }> = [
-    { type: 'king', col: 4, row: 0 },
-    { type: 'queen', col: 4, row: 4 },
-    { type: 'elite', col: 2, row: 2 },
-    { type: 'rook', col: 7, row: 1 },
-    { type: 'knight', col: 6, row: 3 },
-    { type: 'pawn', col: 1, row: 3 },
-  ];
+    const nearPieces: readonly TabletopPiece[] = [
+      { id: 'n1', col: 2, row: 7, owner: 'near', role: 'Révélateur', isMasked: flipToFar },
+      { id: 'n2', col: 4, row: 7, owner: 'near', role: 'Builder', isMasked: flipToFar },
+      { id: 'n3', col: 6, row: 7, owner: 'near', role: 'Gardien', isMasked: flipToFar },
+    ];
+    const farPieces: readonly TabletopPiece[] = [
+      { id: 'f1', col: 2, row: 1, owner: 'far', role: 'Phantom', isMasked: !flipToFar },
+      { id: 'f2', col: 4, row: 1, owner: 'far', role: 'Bombardier', isMasked: !flipToFar },
+      { id: 'f3', col: 6, row: 1, owner: 'far', role: 'Provocateur', isMasked: !flipToFar },
+    ];
 
-  for (const p of lightPieces) {
-    const pos = boardSquareCenter(boardRect, p.col, p.row);
-    drawChessPiece(ctx, pos.cx, pos.cy, pos.cellSize, p.type, 'light', { timeSec });
-  }
-  for (const p of darkPieces) {
-    const pos = boardSquareCenter(boardRect, p.col, p.row);
-    drawChessPiece(ctx, pos.cx, pos.cy, pos.cellSize, p.type, 'dark', {
-      masked: disguiseT > 0.02,
-      maskLift: 1 - disguiseT,
-      glowColor: disguiseT > 0.5 ? BLIND_WAR_THEME.violetGlow : undefined,
-      timeSec,
-    });
-  }
+    for (const p of [...nearPieces, ...farPieces]) {
+      const pos = boardSquareCenter(boardRect, p.col, p.row);
+      drawPhysicalPiece(ctx, pos.cx, pos.cy, pos.cellSize, p);
+    }
 
-  drawPanelFrame(ctx, panelRect, disguiseT > 0.5 ? BLIND_WAR_THEME.violetGlow : BLIND_WAR_THEME.goldBright);
-  const px = panelRect.x;
-  const py = panelRect.y;
-  const pw = panelRect.w;
-  const ph = panelRect.h;
-
-  drawTextWithShadow(
-    ctx,
-    disguiseT > 0.5 ? 'VUE DE SAM : TOUT EST MASQUÉ !' : 'ÉCHIQUIER 9 × 9',
-    px + pw / 2,
-    py + 58,
-    {
-      font: `800 ${isVertical ? 26 : 28}px ${FONT_MONO}`,
-      color: disguiseT > 0.5 ? BLIND_WAR_THEME.cyanRune : BLIND_WAR_THEME.goldBright,
-      maxWidth: pw - 56,
-    },
-  );
-
-  const sampleTypes: readonly PieceType[] = ['queen', 'elite', 'knight'];
-  const sampleNames = ['REINE', 'ÉLITE', 'CAVALIER'] as const;
-  const colSpan = (pw - 100) / 3;
-  const rowY = py + ph * 0.45;
-
-  for (let i = 0; i < 3; i++) {
-    const scx = px + 50 + colSpan * (i + 0.5);
-    traceRoundedRect(ctx, scx - 84, rowY - 72, 168, 160, 16);
-    ctx.fillStyle = 'rgba(255,255,255,0.04)';
-    ctx.fill();
-    ctx.strokeStyle = disguiseT > 0.5 ? BLIND_WAR_THEME.violetGlow : BLIND_WAR_THEME.goldRich;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    drawChessPiece(ctx, scx, rowY - 12, 82, sampleTypes[i]!, 'dark', {
-      masked: disguiseT > 0.05,
-      maskLift: 1 - disguiseT,
-      timeSec,
-    });
-    drawTextWithShadow(ctx, disguiseT > 0.5 ? 'PION ?' : sampleNames[i]!, scx, rowY + 60, {
-      font: `700 16px ${FONT_MONO}`,
-      color: disguiseT > 0.5 ? BLIND_WAR_THEME.violetGlow : BLIND_WAR_THEME.goldBright,
-    });
-  }
-
-  drawTextWithShadow(
-    ctx,
-    disguiseT > 0.5 ? 'Retiens la position de chaque pièce par cœur !' : 'Sam croit encore que c’est facile…',
-    px + pw / 2,
-    py + ph - 64,
-    {
-      font: `600 22px ${FONT_SANS}`,
-      color: BLIND_WAR_THEME.textSoft,
-      maxWidth: pw - 60,
-    },
-  );
-}
-
-function renderFakePawnTrapScene(
-  ctx: RenderContext2D,
-  layout: LayoutZones,
-  beat: ActiveBeatState,
-  timeSec: number,
-): void {
-  const { width, height, boardRect, panelRect, isVertical } = layout;
-  const isTrapLine = beat.line.id === '05-leo';
-  const t = beat.lineProgress;
-
-  drawSplitDualityBackground(ctx, width, height, 0.22, timeSec, 0.72);
-
-  const shake = isTrapLine ? computeScreenShake((1 - seg(t, 0, 0.5)) * 16, timeSec) : { dx: 0, dy: 0 };
-  ctx.save();
-  ctx.translate(shake.dx, shake.dy);
-
-  if (isTrapLine) {
-    drawAnimeSpeedLines(
+    drawAnnouncementBadge(
       ctx,
-      width,
-      height,
       boardRect.x + boardRect.size / 2,
       boardRect.y + boardRect.size / 2,
-      0.65,
-      'rgba(168, 85, 247, 0.32)',
-      timeSec,
+      flipToFar ? 'VUE D’ALEX : PIÈCES DE MAXIME MASQUÉES' : 'VUE DE MAXIME : PIÈCES D’ALEX MASQUÉES',
+      flipToFar ? TABLETOP_THEME.goldBright : TABLETOP_THEME.scanCyan,
+      seg(t, 0.1, 0.2),
     );
+    return;
   }
 
-  // Knight leaps from (3,6) toward E5 (4,4)
-  const leapT = isTrapLine ? 1 : easeInOutQuart(seg(t, 0.15, 0.65));
-  const knightCol = lerp(3, 4, leapT);
-  const knightRow = lerp(6, 4.55, leapT) - Math.sin(leapT * Math.PI) * 0.6;
-  const maskLift = isTrapLine ? easeOutCubic(seg(t, 0.05, 0.3)) : 0;
+  if (actionKind === 'announce') {
+    const moveT = easeInOutCubic(seg(t, 0.1, 0.3));
+    drawTabletopBoard9x9(ctx, boardRect, [{ col: 5, row: 2, color: TABLETOP_THEME.goldBright, alpha: 0.3 }]);
 
-  const highlights: TileHighlight[] = [
-    {
+    const pos = boardSquareCenter(boardRect, 4, lerp(7, 5, moveT));
+    drawPhysicalPiece(
+      ctx,
+      pos.cx,
+      pos.cy,
+      pos.cellSize,
+      { id: 'mv', col: 4, row: 5, owner: 'near', role: 'Builder', isMasked: false },
+      { lift: Math.sin(moveT * Math.PI) },
+    );
+
+    const farPos = boardSquareCenter(boardRect, 5, 2);
+    drawPhysicalPiece(ctx, farPos.cx, farPos.cy, farPos.cellSize, {
+      id: 'f1',
+      col: 5,
+      row: 2,
+      owner: 'far',
+      role: 'Bombardier',
+      isMasked: true,
+    });
+
+    if (moveT > 0.02 && moveT < 0.98) {
+      drawPlayerHand(ctx, pos.cx, pos.cy + 14, 'near', 0.9, Math.sin(moveT * Math.PI));
+    }
+    drawAnnouncementBadge(
+      ctx,
+      farPos.cx,
+      farPos.cy - 64,
+      '« Capacité annoncée — Masque fermé ! »',
+      TABLETOP_THEME.goldBright,
+      seg(t, 0.42, 0.22),
+    );
+    return;
+  }
+
+  if (actionKind === 'revelateur') {
+    drawTabletopBoard9x9(ctx, boardRect);
+    drawRevealScan3x3(ctx, boardRect, 4, 4, easeOutCubic(seg(t, 0.08, 0.28)));
+
+    const revPos = boardSquareCenter(boardRect, 4, 4);
+    drawPhysicalPiece(ctx, revPos.cx, revPos.cy, revPos.cellSize, {
+      id: 'rev',
       col: 4,
       row: 4,
-      color: isTrapLine ? BLIND_WAR_THEME.royalCrimson : BLIND_WAR_THEME.goldBright,
-      alpha: isTrapLine ? 0.5 : 0.3,
-    },
-  ];
-  drawBoard9x9(ctx, boardRect, { highlights });
-
-  // Supporting pieces
-  const kL = boardSquareCenter(boardRect, 4, 8);
-  drawChessPiece(ctx, kL.cx, kL.cy, kL.cellSize, 'king', 'light', { timeSec });
-  const kD = boardSquareCenter(boardRect, 4, 0);
-  drawChessPiece(ctx, kD.cx, kD.cy, kD.cellSize, 'king', 'dark', { masked: true, timeSec });
-
-  // Disguised Queen on E5 (4,4)
-  const e5 = boardSquareCenter(boardRect, 4, 4);
-  drawChessPiece(ctx, e5.cx, e5.cy, e5.cellSize, 'queen', 'dark', {
-    masked: true,
-    maskLift,
-    scale: isTrapLine ? 1 + 0.35 * maskLift : 1,
-    glowColor: isTrapLine ? BLIND_WAR_THEME.royalCrimson : BLIND_WAR_THEME.violetGlow,
-    timeSec,
-  });
-
-  // Sam's Knight
-  const kn = boardSquareCenter(boardRect, knightCol, knightRow);
-  drawChessPiece(ctx, kn.cx, kn.cy, kn.cellSize, 'knight', 'light', {
-    glowColor: BLIND_WAR_THEME.cyanRune,
-    timeSec,
-  });
-
-  if (isTrapLine) {
-    drawComicCallout(
-      ctx,
-      e5.cx,
-      e5.cy - 92,
-      'TRAQUENARD !',
-      seg(t, 0.08, 0.28),
-      BLIND_WAR_THEME.royalCrimson,
-      -0.1,
-    );
-  }
-
-  ctx.restore();
-
-  // Tactical Gag Panel
-  drawPanelFrame(ctx, panelRect, isTrapLine ? BLIND_WAR_THEME.royalCrimson : BLIND_WAR_THEME.cyanRune);
-  const cx = panelRect.x + panelRect.w / 2;
-  const py = panelRect.y;
-
-  drawTextWithShadow(
-    ctx,
-    isTrapLine ? 'ANIME FREEZE-FRAME !' : 'L’INSTINCT DE SAM',
-    cx,
-    py + 56,
-    {
-      font: `800 26px ${FONT_MONO}`,
-      color: isTrapLine ? BLIND_WAR_THEME.royalCrimson : BLIND_WAR_THEME.cyanRune,
-    },
-  );
-
-  drawChessPiece(ctx, cx, py + panelRect.h * 0.44, isVertical ? 145 : 160, 'queen', 'dark', {
-    masked: true,
-    maskLift,
-    glowColor: isTrapLine ? BLIND_WAR_THEME.royalCrimson : BLIND_WAR_THEME.violetGlow,
-    timeSec,
-  });
-
-  drawTextWithShadow(
-    ctx,
-    isTrapLine ? 'C’ÉTAIT UNE REINE EN E5 !' : '« Un petit pion gratuit en E5 ! »',
-    cx,
-    py + panelRect.h * 0.78,
-    {
-      font: `800 ${isVertical ? 26 : 28}px ${FONT_DISPLAY}`,
-      color: BLIND_WAR_THEME.textLight,
-      maxWidth: panelRect.w - 60,
-    },
-  );
-}
-
-function renderStalkerPawnScene(
-  ctx: RenderContext2D,
-  layout: LayoutZones,
-  beat: ActiveBeatState,
-  timeSec: number,
-): void {
-  const { width, height, boardRect, panelRect, isVertical } = layout;
-  const isRevealLine = beat.line.id === '07-leo';
-  const t = beat.lineProgress;
-
-  drawSplitDualityBackground(ctx, width, height, 0.24, timeSec, 0.76);
-
-  // Pawn slides from (3,5) -> (3,4) adjacent to disguised Queen on D6 (3,3)
-  const moveT = isRevealLine ? easeInOutQuart(seg(t, 0.05, 0.32)) : 0;
-  const tetherT = isRevealLine ? seg(t, 0.32, 0.35) : 0;
-  const maskLift = isRevealLine ? easeOutCubic(seg(t, 0.42, 0.28)) : 0;
-
-  const highlights: TileHighlight[] = [];
-  if (moveT > 0.85) {
-    highlights.push({ col: 3, row: 3, color: BLIND_WAR_THEME.emeraldReveal, alpha: 0.45 });
-    highlights.push({ col: 3, row: 4, color: BLIND_WAR_THEME.goldBright, alpha: 0.3 });
-  }
-  drawBoard9x9(ctx, boardRect, { highlights });
-
-  const staticPieces: ReadonlyArray<{ type: PieceType; faction: PieceFaction; col: number; row: number; masked?: boolean }> = [
-    { type: 'king', faction: 'light', col: 4, row: 8 },
-    { type: 'king', faction: 'dark', col: 4, row: 0, masked: true },
-    { type: 'rook', faction: 'dark', col: 7, row: 2, masked: true },
-  ];
-  for (const sp of staticPieces) {
-    const p = boardSquareCenter(boardRect, sp.col, sp.row);
-    drawChessPiece(ctx, p.cx, p.cy, p.cellSize, sp.type, sp.faction, { masked: sp.masked, timeSec });
-  }
-
-  // Target disguised Queen at (3,3)
-  const d6 = boardSquareCenter(boardRect, 3, 3);
-  drawChessPiece(ctx, d6.cx, d6.cy, d6.cellSize, 'queen', 'dark', {
-    masked: true,
-    maskLift,
-    glowColor: maskLift > 0.3 ? BLIND_WAR_THEME.emeraldReveal : BLIND_WAR_THEME.violetGlow,
-    timeSec,
-  });
-
-  // Stalker Pawn moving to (3,4)
-  const pPos = boardSquareCenter(boardRect, 3, lerp(5, 4, moveT));
-  drawChessPiece(ctx, pPos.cx, pPos.cy, pPos.cellSize, 'pawn', 'light', {
-    glowColor: BLIND_WAR_THEME.goldBright,
-    scale: 1.08,
-    timeSec,
-  });
-
-  if (tetherT > 0.01) {
-    drawStalkerPawnTether(ctx, boardRect, 3, 4, 3, 3, tetherT, timeSec);
-  }
-  if (maskLift > 0.5) {
-    drawComicCallout(
-      ctx,
-      d6.cx + 12,
-      d6.cy - 86,
-      'DÉMASQUÉE !',
-      seg(t, 0.52, 0.22),
-      BLIND_WAR_THEME.emeraldReveal,
-      0.06,
-    );
-  }
-
-  // Panel explaining the Stalker Pawn ("pion pot-de-colle")
-  drawPanelFrame(ctx, panelRect, BLIND_WAR_THEME.cyanRune);
-  const px = panelRect.x;
-  const py = panelRect.y;
-  const pw = panelRect.w;
-  const ph = panelRect.h;
-
-  drawTextWithShadow(ctx, 'TECHNIQUE DU PION POT-DE-COLLE', px + pw / 2, py + 52, {
-    font: `800 ${isVertical ? 24 : 26}px ${FONT_DISPLAY}`,
-    color: BLIND_WAR_THEME.goldBright,
-    maxWidth: pw - 56,
-  });
-
-  const diagY = py + ph * 0.45;
-  drawChessPiece(ctx, px + pw * 0.25, diagY, 96, 'pawn', 'light', { timeSec });
-  drawTextWithShadow(ctx, 'COLLÉ  →', px + pw * 0.5, diagY, {
-    font: `800 22px ${FONT_MONO}`,
-    color: BLIND_WAR_THEME.cyanRune,
-  });
-  drawChessPiece(ctx, px + pw * 0.75, diagY, 96, 'queen', 'dark', {
-    masked: true,
-    maskLift,
-    timeSec,
-  });
-
-  drawTextWithShadow(
-    ctx,
-    'Révèle la vraie pièce TANT QUE le pion reste adjacent !',
-    px + pw / 2,
-    py + ph - 66,
-    {
-      font: `700 ${isVertical ? 21 : 22}px ${FONT_SANS}`,
-      color: BLIND_WAR_THEME.emeraldReveal,
-      maxWidth: pw - 64,
-    },
-  );
-}
-
-function renderCardAndBossScene(
-  ctx: RenderContext2D,
-  layout: LayoutZones,
-  beat: ActiveBeatState,
-  timeSec: number,
-): void {
-  const { width, height, boardRect, panelRect, isVertical } = layout;
-  const lineId = beat.line.id;
-  const t = beat.lineProgress;
-
-  drawSplitDualityBackground(ctx, width, height, 0.2, timeSec, 0.68);
-
-  const isCardLine = lineId === '08-leo';
-  const isBonkLine = lineId === '09-sam';
-  const isRoyalLine = lineId === '10-leo';
-
-  const shakeAmt =
-    isCardLine && t > 0.2 && t < 0.55
-      ? 10
-      : isBonkLine && t > 0.52 && t < 0.85
-        ? 14
-        : 0;
-  const shake = computeScreenShake(shakeAmt, timeSec);
-
-  ctx.save();
-  ctx.translate(shake.dx, shake.dy);
-
-  const swapT = isCardLine ? easeInOutQuart(seg(t, 0.22, 0.42)) : 1;
-  const flipT = isCardLine ? easeOutCubic(seg(t, 0.05, 0.28)) : 1;
-  const cooldownProgress = isCardLine ? 1 - seg(t, 0.35, 0.65) * 0.45 : 0.55;
-
-  // Rook charges from (4,7) -> (4,3.5) and BOUNCES back to (4,5.8)
-  let rookRow = 7;
-  let impactT = 0;
-  if (isBonkLine) {
-    if (t < 0.55) {
-      rookRow = lerp(7, 3.65, easeInOutQuart(seg(t, 0.1, 0.45)));
-    } else {
-      impactT = seg(t, 0.55, 0.42);
-      rookRow = lerp(3.65, 5.8, easeOutBack(impactT));
-    }
-  } else if (isRoyalLine) {
-    rookRow = 5.8;
-  }
-
-  drawBoard9x9(ctx, boardRect, {
-    highlights: [{ col: 4, row: 3, color: BLIND_WAR_THEME.royalGold, alpha: 0.38 }],
-  });
-
-  // Power card swap allies
-  const swapA = boardSquareCenter(boardRect, lerp(2, 6, swapT), 6);
-  const swapB = boardSquareCenter(boardRect, lerp(6, 2, swapT), 6);
-  drawChessPiece(ctx, swapA.cx, swapA.cy, swapA.cellSize, 'knight', 'light', { timeSec });
-  drawChessPiece(ctx, swapB.cx, swapB.cy, swapB.cellSize, 'queen', 'light', {
-    glowColor: BLIND_WAR_THEME.goldBright,
-    timeSec,
-  });
-
-  // Charging / Bouncing Rook
-  const rookPos = boardSquareCenter(boardRect, 4, rookRow);
-  drawChessPiece(ctx, rookPos.cx, rookPos.cy, rookPos.cellSize, 'rook', 'light', {
-    glowColor: isBonkLine ? BLIND_WAR_THEME.royalCrimson : undefined,
-    timeSec,
-  });
-
-  // Crowned Royal-Only Elite at (4,3)
-  const elitePos = boardSquareCenter(boardRect, 4, 3);
-  drawChessPiece(ctx, elitePos.cx, elitePos.cy, elitePos.cellSize, 'elite', 'dark', {
-    royalShield: true,
-    glowColor: BLIND_WAR_THEME.royalGold,
-    scale: 1.08,
-    timeSec,
-  });
-
-  if (impactT > 0.01) {
-    drawShieldBounceImpact(ctx, elitePos.cx, elitePos.cy + 14, impactT);
-  }
-  if (isCardLine && t > 0.2) {
-    drawComicCallout(ctx, boardRect.x + boardRect.size / 2, boardRect.y + 115, 'NOPE !', seg(t, 0.2, 0.22), BLIND_WAR_THEME.cyanRune, -0.08);
-  }
-  if ((isBonkLine && t > 0.55) || isRoyalLine) {
-    drawComicCallout(
-      ctx,
-      elitePos.cx,
-      elitePos.cy - 88,
-      'BONK !',
-      isRoyalLine ? 1 : seg(t, 0.55, 0.2),
-      BLIND_WAR_THEME.royalGold,
-      0.08,
-    );
-  }
-
-  ctx.restore();
-
-  // Panel: Power Card + Royal Elite Shield
-  drawPanelFrame(ctx, panelRect, BLIND_WAR_THEME.royalGold);
-  const px = panelRect.x;
-  const py = panelRect.y;
-  const pw = panelRect.w;
-  const ph = panelRect.h;
-
-  drawPowerCard(ctx, {
-    cx: px + pw * 0.28,
-    cy: py + ph * 0.5,
-    width: isVertical ? 245 : 235,
-    height: isVertical ? 320 : 340,
-    flipT,
-    cooldownProgress,
-    cooldownTurns: 3,
-    title: 'ÉCHANGE MIRAGE',
-    subtitle: 'Carte Uno Reverse !',
-  });
-
-  const rightCx = px + pw * 0.72;
-  drawChessPiece(ctx, rightCx, py + ph * 0.3, 120, 'elite', 'dark', {
-    royalShield: true,
-    glowColor: BLIND_WAR_THEME.royalGold,
-    timeSec,
-  });
-  drawTextWithShadow(ctx, 'MUR ROYAL', rightCx, py + ph * 0.52, {
-    font: `800 24px ${FONT_DISPLAY}`,
-    color: BLIND_WAR_THEME.royalGold,
-  });
-
-  traceRoundedRect(ctx, rightCx - 165, py + ph * 0.61, 330, 56, 14);
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
-  ctx.fill();
-  ctx.strokeStyle = BLIND_WAR_THEME.emeraldReveal;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  drawTextWithShadow(ctx, '✓  ROI OU REINE SEULS', rightCx, py + ph * 0.61 + 29, {
-    font: `800 16px ${FONT_MONO}`,
-    color: BLIND_WAR_THEME.emeraldReveal,
-  });
-
-  traceRoundedRect(ctx, rightCx - 165, py + ph * 0.76, 330, 52, 14);
-  ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
-  ctx.fill();
-  ctx.strokeStyle = BLIND_WAR_THEME.royalCrimson;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  drawTextWithShadow(ctx, '✕  TOUR / PION = BONK !', rightCx, py + ph * 0.76 + 27, {
-    font: `800 15px ${FONT_MONO}`,
-    color: BLIND_WAR_THEME.royalCrimson,
-  });
-}
-
-function renderOutroScene(
-  ctx: RenderContext2D,
-  layout: LayoutZones,
-  beat: ActiveBeatState,
-  timeSec: number,
-): void {
-  const { width, height, isVertical } = layout;
-  const t = beat.sceneProgress;
-
-  drawSplitDualityBackground(ctx, width, height, 0.5, timeSec, 0.96);
-
-  const emblemScale = (isVertical ? 1.1 : 1.35) * easeOutBack(seg(t, 0, 0.25));
-  drawWingedMasqueradeEmblem(
-    ctx,
-    isVertical ? width / 2 : width * 0.3,
-    isVertical ? height * 0.22 : height * 0.44,
-    Math.max(0.01, emblemScale),
-    0.1,
-    timeSec,
-  );
-
-  const cx = isVertical ? width / 2 : width * 0.68;
-  const topY = isVertical ? height * 0.38 : 185;
-  const cardW = isVertical ? 820 : 740;
-
-  traceRoundedRect(ctx, cx - cardW / 2, topY - 46, cardW, 114, 22);
-  ctx.fillStyle = 'rgba(10, 8, 22, 0.88)';
-  ctx.fill();
-  ctx.strokeStyle = BLIND_WAR_THEME.goldBright;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  drawTextWithShadow(ctx, 'MHLGAMES PRÉSENTE', cx, topY - 16, {
-    font: `700 16px ${FONT_MONO}`,
-    color: BLIND_WAR_THEME.goldBright,
-  });
-  drawTextWithShadow(ctx, 'BLIND WAR', cx, topY + 30, {
-    font: `900 ${isVertical ? 60 : 58}px ${FONT_DISPLAY}`,
-    color: BLIND_WAR_THEME.textLight,
-    shadowColor: 'rgba(124, 58, 237, 0.85)',
-    shadowBlur: 22,
-  });
-
-  // 5-rule punchy recap pill grid
-  const recap = [
-    '9×9  ·  PIÈCES MASQUÉES  ·  PION POT-DE-COLLE',
-    'CARTES POUVOIRS & RECHARGE  ·  ÉLITE (ROI / REINE)',
-  ] as const;
-
-  for (let i = 0; i < recap.length; i++) {
-    const ry = topY + 92 + i * 64;
-    traceRoundedRect(ctx, cx - cardW / 2, ry, cardW, 50, 14);
-    ctx.fillStyle = 'rgba(10, 8, 22, 0.86)';
-    ctx.fill();
-    ctx.strokeStyle = i === 0 ? BLIND_WAR_THEME.cyanRune : BLIND_WAR_THEME.violetGlow;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    drawTextWithShadow(ctx, recap[i]!, cx, ry + 26, {
-      font: `700 ${isVertical ? 18 : 17}px ${FONT_MONO}`,
-      color: BLIND_WAR_THEME.textLight,
-      maxWidth: cardW - 36,
+      owner: 'near',
+      role: 'Révélateur',
+      isMasked: false,
     });
+
+    const revealT = easeInOutCubic(seg(t, 0.38, 0.32));
+    const targetPos = boardSquareCenter(boardRect, 4, 3);
+    drawPhysicalPiece(
+      ctx,
+      targetPos.cx,
+      targetPos.cy,
+      targetPos.cellSize,
+      { id: 'tgt', col: 4, row: 3, owner: 'far', role: 'Bombardier', isMasked: true },
+      { revealT },
+    );
+
+    const hT = seg(t, 0.32, 0.44);
+    if (hT > 0.02 && hT < 0.98) {
+      const r = Math.sin(hT * Math.PI);
+      drawPlayerHand(ctx, targetPos.cx, lerp(boardRect.y + boardRect.size + 120, targetPos.cy + 14, r), 'near', 0.85, r);
+    }
+    return;
   }
 
-  // Viral Like/Share CTA banner
-  const ctaY = topY + 245;
-  const pulse = 1 + 0.03 * Math.sin(timeSec * 6);
-  ctx.save();
-  ctx.translate(cx, ctaY + 34);
-  ctx.scale(pulse, pulse);
-  traceRoundedRect(ctx, -cardW / 2, -34, cardW, 68, 34);
-  const grad = ctx.createLinearGradient(-cardW / 2, 0, cardW / 2, 0);
-  grad.addColorStop(0, BLIND_WAR_THEME.goldRich);
-  grad.addColorStop(0.5, BLIND_WAR_THEME.nebulaViolet);
-  grad.addColorStop(1, BLIND_WAR_THEME.cyanRune);
-  ctx.fillStyle = grad;
-  ctx.fill();
-  drawTextWithShadow(ctx, '♥ LIKE & TAG TON POTE QUI RAGE AUX ÉCHECS !', 0, 2, {
-    font: `800 ${isVertical ? 20 : 19}px ${FONT_MONO}`,
-    color: '#FFFFFF',
-    maxWidth: cardW - 36,
-  });
-  ctx.restore();
+  if (actionKind === 'builder-phantom') {
+    drawTabletopBoard9x9(ctx, boardRect);
+    const wallT = seg(t, 0.08, 0.2);
+    const phaseT = easeInOutCubic(seg(t, 0.44, 0.36));
+
+    const wPos = boardSquareCenter(boardRect, 3, 4);
+    drawPhysicalWallToken(ctx, wPos.cx, wPos.cy, wPos.cellSize, wallT);
+
+    const bPos = boardSquareCenter(boardRect, 2, 5);
+    drawPhysicalPiece(ctx, bPos.cx, bPos.cy, bPos.cellSize, {
+      id: 'bld',
+      col: 2,
+      row: 5,
+      owner: 'near',
+      role: 'Builder',
+      isMasked: false,
+    });
+
+    const phPos = boardSquareCenter(boardRect, 3, lerp(2, 5, phaseT));
+    drawPhysicalPiece(
+      ctx,
+      phPos.cx,
+      phPos.cy,
+      phPos.cellSize,
+      { id: 'pht', col: 3, row: 5, owner: 'far', role: 'Phantom', isMasked: false },
+      { lift: Math.sin(phaseT * Math.PI) * 0.6, alpha: phaseT > 0.3 && phaseT < 0.7 ? 0.55 : 1 },
+    );
+    if (phaseT > 0.02 && phaseT < 0.98) {
+      drawPlayerHand(ctx, phPos.cx, phPos.cy - 14, 'far', 0.85, Math.sin(phaseT * Math.PI));
+    }
+    return;
+  }
+
+  if (actionKind === 'bombardier') {
+    drawTabletopBoard9x9(ctx, boardRect);
+    const bPos = boardSquareCenter(boardRect, 6, 6);
+    drawPhysicalPiece(ctx, bPos.cx, bPos.cy, bPos.cellSize, {
+      id: 'bmb',
+      col: 6,
+      row: 6,
+      owner: 'near',
+      role: 'Bombardier',
+      isMasked: false,
+    });
+    drawBombardierXBlast(ctx, boardRect, 6, 3, seg(t, 0.25, 0.55));
+    return;
+  }
+
+  if (actionKind === 'gardien-bodybuilder') {
+    drawTabletopBoard9x9(ctx, boardRect);
+    const shieldT = seg(t, 0.08, 0.25);
+    const throwT = easeInOutCubic(seg(t, 0.42, 0.42));
+
+    const wPos = boardSquareCenter(boardRect, 4, 4);
+    drawPhysicalWallToken(ctx, wPos.cx, wPos.cy, wPos.cellSize, 1);
+
+    const gPos = boardSquareCenter(boardRect, 1, 6);
+    drawPhysicalPiece(ctx, gPos.cx, gPos.cy, gPos.cellSize, {
+      id: 'grd',
+      col: 1,
+      row: 6,
+      owner: 'near',
+      role: 'Gardien',
+      isMasked: false,
+    });
+    const allyPos = boardSquareCenter(boardRect, 2, 6);
+    drawPhysicalPiece(ctx, allyPos.cx, allyPos.cy, allyPos.cellSize, {
+      id: 'ally',
+      col: 2,
+      row: 6,
+      owner: 'near',
+      role: 'Révélateur',
+      isMasked: false,
+      hasShield: shieldT > 0.4,
+    });
+
+    if (throwT > 0.02) {
+      drawThrowArc(ctx, boardRect, 4, 6, 4, 3, throwT);
+    }
+    const thrownPos = boardSquareCenter(boardRect, 4, lerp(6, 3, throwT));
+    drawPhysicalPiece(
+      ctx,
+      thrownPos.cx,
+      thrownPos.cy,
+      thrownPos.cellSize,
+      { id: 'thrown', col: 4, row: 3, owner: 'near', role: 'Dummy', isMasked: true },
+      { lift: Math.sin(throwT * Math.PI) * 1.1 },
+    );
+    return;
+  }
+
+  if (actionKind === 'provocateur') {
+    drawTabletopBoard9x9(ctx, boardRect);
+    const revT = easeOutCubic(seg(t, 0.18, 0.35));
+    drawProvocateurTether(ctx, boardRect, 6, 1, 6, 4, seg(t, 0.3, 0.45));
+
+    const atkPos = boardSquareCenter(boardRect, 6, 1);
+    drawPhysicalPiece(ctx, atkPos.cx, atkPos.cy, atkPos.cellSize, {
+      id: 'atk',
+      col: 6,
+      row: 1,
+      owner: 'far',
+      role: 'Bombardier',
+      isMasked: true,
+    });
+    const prvPos = boardSquareCenter(boardRect, 6, 4);
+    drawPhysicalPiece(
+      ctx,
+      prvPos.cx,
+      prvPos.cy,
+      prvPos.cellSize,
+      { id: 'prv', col: 6, row: 4, owner: 'far', role: 'Provocateur', isMasked: true },
+      { revealT: revT },
+    );
+    return;
+  }
+
+  // Victory sequence
+  drawTabletopBoard9x9(ctx, boardRect);
+  const shatterT = seg(t, 0.08, 0.25);
+  const capT = easeInOutCubic(seg(t, 0.28, 0.28));
+  const targetPos = boardSquareCenter(boardRect, 4, 2);
+  if (capT < 0.92) {
+    drawPhysicalPiece(
+      ctx,
+      targetPos.cx,
+      targetPos.cy,
+      targetPos.cellSize,
+      { id: 'last', col: 4, row: 2, owner: 'far', role: 'Bombardier', isMasked: false, hasShield: true },
+      { shieldShatterT: shatterT, alpha: 1 - seg(capT, 0.65, 0.3) },
+    );
+  }
+  const capPos = boardSquareCenter(boardRect, 4, lerp(5, 2, capT));
+  drawPhysicalPiece(
+    ctx,
+    capPos.cx,
+    capPos.cy,
+    capPos.cellSize,
+    { id: 'win', col: 4, row: 2, owner: 'near', role: 'Phantom', isMasked: false },
+    { lift: Math.sin(capT * Math.PI) },
+  );
+
+  const outroFade = easeOutCubic(seg(t, 0.56, 0.25));
+  if (outroFade > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = outroFade;
+    const cardW = layout.isVertical ? 820 : 740;
+    const cardH = 186;
+    const cx = layout.width / 2;
+    const cy = layout.height * 0.5;
+    traceRoundedRect(ctx, cx - cardW / 2, cy - cardH / 2, cardW, cardH, 20);
+    ctx.fillStyle = 'rgba(14, 11, 10, 0.93)';
+    ctx.fill();
+    ctx.strokeStyle = TABLETOP_THEME.boardBrass;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    drawTitleStamp(ctx, cx, cy - 12, 'BLIND WAR', 'PAR MHLGAMES  ·  PLATEAU 9×9');
+    drawTextWithShadow(ctx, '« Connais-tu vraiment l’armée qui te fait face ? »', cx, cy + 56, {
+      font: `600 19px ${FONT_DISPLAY}`,
+      color: TABLETOP_THEME.textLight,
+      maxWidth: cardW - 48,
+    });
+    ctx.restore();
+  }
 }
 
 /**
- * Pure deterministic frame renderer for the BLIND WAR viral comedy explainer.
- * Supports 16:9 (1920x1080) and 9:16 (1080x1920) cleanly.
+ * Pure deterministic frame renderer for the BLIND WAR two-player live tabletop promo.
+ * Combines multi-camera cinematography, Alex & Maxime lip-synced presenters, 9x9 board,
+ * and speaker-tagged subtitles cleanly in both 16:9 and 9:16.
  */
 export function renderFrame(
   ctx: RenderContext2D,
@@ -782,77 +457,90 @@ export function renderFrame(
 ): void {
   const layout = computeLayout(aspectRatio);
   const clampedFrame = clamp(frameIndex, 0, Math.max(0.0001, timeline.totalFrames - 1e-6));
-  const beat = getBeatAtFrame(clampedFrame, timeline);
+  const active = getTurnAtFrame(clampedFrame, timeline);
   const timeSec = clampedFrame / timeline.fps;
+
+  const isBlastImpact =
+    active.turn.sfxCue === 'x-blast' &&
+    active.localProgress > 0.34 &&
+    active.localProgress < 0.54;
+  const cam = computeCameraTransform(
+    layout.width,
+    layout.height,
+    layout.boardRect,
+    active.turn.camera,
+    active.localFrame,
+    timeSec,
+    isBlastImpact ? 8 : 0,
+  );
 
   ctx.save();
   ctx.clearRect(0, 0, layout.width, layout.height);
 
-  switch (beat.scene.id) {
-    case 'cold-open':
-      renderColdOpenScene(ctx, layout, beat, timeSec);
-      break;
-    case 'fake-pawn-trap':
-      renderFakePawnTrapScene(ctx, layout, beat, timeSec);
-      break;
-    case 'stalker-pawn':
-      renderStalkerPawnScene(ctx, layout, beat, timeSec);
-      break;
-    case 'card-and-boss':
-      renderCardAndBossScene(ctx, layout, beat, timeSec);
-      break;
-    case 'outro':
-      renderOutroScene(ctx, layout, beat, timeSec);
-      break;
-  }
+  // Camera-transformed tabletop + 9x9 board world
+  ctx.save();
+  ctx.translate(cam.offsetX, cam.offsetY);
+  ctx.scale(cam.scale, cam.scale);
+  drawTabletopEnvironment(ctx, layout.width, layout.height, layout.isVertical, timeSec);
+  renderBoardAction(ctx, layout, active);
+  ctx.restore();
 
-  // Top scene headline banner (except during full-screen outro)
-  if (beat.scene.id !== 'outro') {
-    drawTopBanner(ctx, layout, beat.scene.label, beat.scene.headline);
-  }
+  // Two on-screen presenters (Alex & Maxime) speaking & reacting face-to-face
+  const alexSpeaking = active.turn.speaker === 'alex';
+  const maximeSpeaking = active.turn.speaker === 'maxime';
+  const isMacro = active.turn.camera.mode === 'macro-board';
+  const presenterScaleMod = isMacro ? 0.85 : 1.0;
 
-  // Reactive Léo & Sam character avatars driven by live RMS speech envelope
-  const leoSpeaking = beat.line.speaker === 'leo';
-  const samSpeaking = beat.line.speaker === 'sam';
-  drawCharacterAvatar(ctx, {
-    cx: layout.leoAvatar.cx,
-    cy: layout.leoAvatar.cy,
-    radius: layout.leoAvatar.r,
-    speaker: 'leo',
-    emotion: beat.leoEmotion,
-    mouthOpen: leoSpeaking ? beat.amplitude : 0,
-    isSpeaking: leoSpeaking,
-    timeSec,
-  });
-  drawCharacterAvatar(ctx, {
-    cx: layout.samAvatar.cx,
-    cy: layout.samAvatar.cy,
-    radius: layout.samAvatar.r,
-    speaker: 'sam',
-    emotion: beat.samEmotion,
-    mouthOpen: samSpeaking ? beat.amplitude : 0,
-    isSpeaking: samSpeaking,
+  drawHumanPresenter(ctx, {
+    cx: layout.alexPos.cx,
+    cy: layout.alexPos.cy,
+    scale: layout.alexPos.scale * presenterScaleMod,
+    presenter: 'alex',
+    expression: active.alexExpression,
+    mouthOpen: active.alexMouth,
+    isSpeaking: alexSpeaking,
+    lookAt: active.turn.camera.mode === 'two-shot' ? 'camera' : 'board',
     timeSec,
   });
 
-  // Dynamic speaker-color-coded pop-in subtitles
+  drawHumanPresenter(ctx, {
+    cx: layout.maximePos.cx,
+    cy: layout.maximePos.cy,
+    scale: layout.maximePos.scale * presenterScaleMod,
+    presenter: 'maxime',
+    expression: active.maximeExpression,
+    mouthOpen: active.maximeMouth,
+    isSpeaking: maximeSpeaking,
+    lookAt: active.turn.camera.mode === 'two-shot' ? 'camera' : 'board',
+    timeSec,
+  });
+
+  // Top scene & camera HUD banner
+  drawTopBanner(
+    ctx,
+    layout,
+    active.turn.label,
+    active.turn.headline,
+    active.turn.camera.mode.toUpperCase(),
+  );
+
+  // Speaker-tagged French subtitles
   const activeCue = getActiveSubtitleCue(timeline, timeSec);
   drawSubtitleOverlay(
     ctx,
     layout.width,
     layout.height,
     activeCue,
-    timeSec,
     layout.isVertical,
     options.showSubtitles ?? true,
   );
 
-  // Bottom deterministic scene progress HUD
-  drawChapterProgressBar(
+  // Bottom turn progress HUD
+  drawSequenceProgressBar(
     ctx,
     layout.width,
     layout.height,
-    timeline.scenes,
+    timeline.turns,
     clampedFrame,
     timeline.totalFrames,
     layout.isVertical,

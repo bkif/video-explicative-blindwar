@@ -1,16 +1,15 @@
-# BLIND WAR — Viral Comedic Explainer Video & Interactive Player
+# BLIND WAR — Dynamic Two-Player Real-Life Tabletop Promo Pipeline
 
-100% programmatic, deterministic Canvas 2D + expressive French neural dialogue + procedural comedy SFX + FFmpeg explainer pipeline for **BLIND WAR** by **MHLGames**.
+100% programmatic Canvas 2D + multi-camera cinematography + lip-synced **Alex & Maxime** presenters + procedural tabletop Foley SFX + FFmpeg promo video pipeline for **BLIND WAR** by **MHLGames**.
 
-## Format: Léo vs. Sam Live Animated Match
-- **Anti-Scroll 2-Second Cold Open:** Instant comedic disaster on the `9×9` board (*"POV : tu crois manger un petit pion gratuit…"*).
-- **Reactive Anime/Cartoon Avatars:** Léo (smug chaos teacher, `fr-FR-HenriNeural`) and Sam (overconfident chess purist, `fr-FR-RemyMultilingualNeural`) with live RMS-driven mouth/bounce animation and emotion states (`smug`, `shocked`, `sweating`, `shades`, `rage`).
-- **Custom Real Mic Override (`explainer-video/custom-voice/`):** Drop `01-leo.wav`, `02-sam.wav`, etc. to override any line with real microphone recordings—zero robotic TTS fallbacks.
-- **Procedural Comedy SFX & Voice Ducking:** Record scratch + sub-bass drop, chess clacks, stalker-pawn radar hum, card-slam whoosh, cartoon metallic *BONK* bounce, and cosine voice-ducking.
-- **TikTok-Style Subtitles:** Speaker-color-coded pop-in captions in `16:9` and `9:16` safe zones + embedded `.srt` (`mov_text`).
+## Key Features
+- **Two Realistic On-Screen Presenters (`explainer-video/presenters.ts`):** Alex (`fr-FR-HenriNeural`) and Maxime (`fr-FR-RemyMultilingualNeural`) seated face-to-face at a walnut table with per-speaker RMS lip-sync, head nods, eye tracking, and expressions.
+- **Multi-Camera Cinematography (`explainer-video/camera.ts`):** Smooth transitions between `two-shot`, `ots-near`, `ots-far`, `macro-board`, and `split-reaction` views with subtle handheld micro-motion and impact shake.
+- **Validated BLIND WAR Rules:** 9×9 board (`81` squares), secret 16-piece setup behind folding screens on 2 rows, hidden physical masks & verbal announcements, Révélateur 3×3 reveal (1 piece, 2 turns), Builder wall + Phantom phasing, Bombardier X-shape blast, Gardien shield, Bodybuilder throw over wall, Provocateur permanent reveal (once per match), and victory by capturing all opponent pieces.
+- **Custom Mic Overrides (`explainer-video/custom-voice/`):** Drop `01-alex.wav`, `02-maxime.wav`, etc. to use real microphone recordings; zero robotic TTS fallbacks.
 
 ## Commands
-- `npm run dev` — Launch the audio-synced 60fps interactive player (**Comment jouer / How to Play**)
-- `npm run render:tutorial-video` — Export `public/blind-war-how-to-play.mp4` (`16:9`, H.264 + AAC + `mov_text`)
-- `npm run render:tutorial-video:vertical` — Export `public/blind-war-tiktok.mp4` (`9:16`, H.264 + AAC + `mov_text`)
+- `npm run dev` — Launch the audio-synced 60fps player (**Découvrir le jeu / Vidéo**)
+- `npm run render:promo-video` — Export `public/blind-war-promo.mp4` (`16:9`, H.264 + AAC + `mov_text`)
+- `npm run render:promo-video:vertical` — Export `public/blind-war-promo-vertical.mp4` (`9:16`, H.264 + AAC + `mov_text`)
 - `npm run typecheck && npm run lint && npm test && npm run build` — Verify TypeScript, ESLint, Vitest, and Vite production build

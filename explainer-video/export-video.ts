@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createCanvas } from '@napi-rs/canvas';
-import { buildComedyAudioAndTimeline } from './audio';
+import { buildTwoPlayerAudioAndTimeline } from './audio';
 import { renderFrame } from './renderer';
 import { generateSrtContent } from './subtitles';
 import { AspectMode, RenderContext2D, getDimensions } from './theme';
@@ -38,16 +38,16 @@ function parseCliArgs(argv: readonly string[]): ExportCliOptions {
     }
   }
 
-  const defaultName = isVertical ? 'blind-war-tiktok.mp4' : 'blind-war-how-to-play.mp4';
+  const defaultName = isVertical ? 'blind-war-promo-vertical.mp4' : 'blind-war-promo.mp4';
   const publicDir = path.resolve(process.cwd(), 'public');
   const outputPath = path.resolve(process.cwd(), customOut ?? path.join('public', defaultName));
 
   return {
     aspectRatio,
     outputPath,
-    srtPath: path.join(publicDir, 'blind-war-how-to-play.srt'),
-    browserMp3Path: path.join(publicDir, 'blind-war-audio.mp3'),
-    timelineJsonPath: path.join(publicDir, 'blind-war-timeline.json'),
+    srtPath: path.join(publicDir, 'blind-war-promo.srt'),
+    browserMp3Path: path.join(publicDir, 'blind-war-promo-audio.mp3'),
+    timelineJsonPath: path.join(publicDir, 'blind-war-promo-timeline.json'),
     customVoiceDir: path.resolve(process.cwd(), 'explainer-video', 'custom-voice'),
     noSubtitles,
   };
@@ -60,7 +60,7 @@ function assertMediaToolsInstalled(): void {
       console.error(
         [
           `Error: "${bin}" was not found on your PATH.`,
-          'Please install FFmpeg (includes ffprobe) before rendering BLIND WAR explainer videos:',
+          'Please install FFmpeg (includes ffprobe) before rendering BLIND WAR promo videos:',
           '  - Ubuntu / Debian: sudo apt-get update && sudo apt-get install -y ffmpeg',
           '  - macOS (Homebrew): brew install ffmpeg',
           '  - Windows (winget): winget install Gyan.FFmpeg',
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   mkdirSync(path.dirname(opts.outputPath), { recursive: true });
   mkdirSync(path.dirname(opts.srtPath), { recursive: true });
 
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'blind-war-comedy-'));
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'blind-war-two-player-'));
   const tempOutputPath = `${opts.outputPath}.tmp.mp4`;
   let ffmpegProc: ChildProcessByStdio<Writable, null, Readable> | null = null;
   let aborted = false;
@@ -105,8 +105,8 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => cleanup('SIGTERM'));
 
   try {
-    console.log('Synthesizing Léo & Sam expressive French voices + comedy SFX & RMS envelope...');
-    const audioBuild = buildComedyAudioAndTimeline({
+    console.log('Synthesizing Alex & Maxime French voices + per-speaker RMS envelopes + Foley SFX...');
+    const audioBuild = buildTwoPlayerAudioAndTimeline({
       tempDir,
       customVoiceDir: opts.customVoiceDir,
       browserMp3Path: opts.browserMp3Path,
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
     const { timeline, clips, masterWavPath } = audioBuild;
     for (const clip of clips) {
       console.log(
-        `  [${clip.lineId}] speaker=${clip.speaker}, source=${clip.source}, spoken=${clip.durationSec.toFixed(2)}s`,
+        `  [${clip.turnId}] speaker=${clip.speaker}, source=${clip.source}, spoken=${clip.durationSec.toFixed(2)}s`,
       );
     }
 
@@ -172,7 +172,7 @@ async function main(): Promise<void> {
     ];
 
     console.log(
-      `Rendering BLIND WAR comedy explainer (${opts.aspectRatio}, ${width}x${height} @ ${timeline.fps}fps, ${timeline.totalFrames} frames / ${durationSec}s)...`,
+      `Rendering BLIND WAR two-player promo (${opts.aspectRatio}, ${width}x${height} @ ${timeline.fps}fps, ${timeline.totalFrames} frames / ${durationSec}s)...`,
     );
 
     const proc = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
         await once(proc.stdin, 'drain');
       }
 
-      if ((frame + 1) % 200 === 0 || frame + 1 === timeline.totalFrames) {
+      if ((frame + 1) % 300 === 0 || frame + 1 === timeline.totalFrames) {
         const pct = Math.round(((frame + 1) / timeline.totalFrames) * 100);
         console.log(`  Encoded frame ${frame + 1}/${timeline.totalFrames} (${pct}%)`);
       }
@@ -218,7 +218,7 @@ async function main(): Promise<void> {
   } catch (err) {
     cleanup();
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`Failed to export comedy explainer video: ${message}`);
+    console.error(`Failed to export two-player promo video: ${message}`);
     process.exit(1);
   } finally {
     try {

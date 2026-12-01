@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderFrame } from '../../explainer-video/renderer';
 import {
   ResolvedTimeline,
-  buildDefaultComedyTimeline,
-  getBeatAtFrame,
+  buildDefaultTwoPlayerTimeline,
+  getTurnAtFrame,
 } from '../../explainer-video/storyboard';
 import { AspectMode, RenderContext2D, getDimensions } from '../../explainer-video/theme';
 
@@ -18,10 +18,8 @@ function isResolvedTimeline(data: unknown): data is ResolvedTimeline {
   return (
     typeof candidate.fps === 'number' &&
     typeof candidate.totalFrames === 'number' &&
-    Array.isArray(candidate.scenes) &&
-    candidate.scenes.length > 0 &&
-    Array.isArray(candidate.lines) &&
-    candidate.lines.length > 0
+    Array.isArray(candidate.turns) &&
+    candidate.turns.length > 0
   );
 }
 
@@ -29,7 +27,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const defaultTimeline = useMemo(() => buildDefaultComedyTimeline(), []);
+  const defaultTimeline = useMemo(() => buildDefaultTwoPlayerTimeline(), []);
   const [timeline, setTimeline] = useState<ResolvedTimeline>(defaultTimeline);
   const [hasAudioTrack, setHasAudioTrack] = useState<boolean>(false);
 
@@ -52,7 +50,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
 
   useEffect(() => {
     let active = true;
-    fetch('/blind-war-timeline.json')
+    fetch('/blind-war-promo-timeline.json')
       .then(async (res) => {
         const contentType = res.headers.get('content-type') ?? '';
         if (!res.ok || !contentType.includes('application/json')) return null;
@@ -209,7 +207,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
 
   if (!isOpen) return null;
 
-  const activeBeat = getBeatAtFrame(currentTimeSec * timeline.fps, timeline);
+  const activeTurn = getTurnAtFrame(currentTimeSec * timeline.fps, timeline);
 
   return (
     <div
@@ -225,7 +223,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
         {hasAudioTrack ? (
           <audio
             ref={audioRef}
-            src="/blind-war-audio.mp3"
+            src="/blind-war-promo-audio.mp3"
             preload="auto"
             onEnded={() => seekToTime(0)}
           />
@@ -234,7 +232,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
         <div className="bw-modal-top">
           <div>
             <h2 id="bw-modal-heading" className="bw-modal-title">
-              BLIND WAR — Léo vs Sam (Comment jouer)
+              BLIND WAR — Alex &amp; Maxime en partie réelle (MHLGames)
             </h2>
           </div>
           <div className="bw-control-group">
@@ -245,21 +243,21 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
               aria-pressed={aspectRatio === '16:9'}
               onClick={() => setAspectRatio('16:9')}
             >
-              16:9 Web
+              16:9 Promo
             </button>
             <button
               type="button"
               className="bw-ctrl-btn"
-              aria-label="Afficher au format 9:16 vertical TikTok"
+              aria-label="Afficher au format 9:16 vertical"
               aria-pressed={aspectRatio === '9:16'}
               onClick={() => setAspectRatio('9:16')}
             >
-              9:16 TikTok
+              9:16 Vertical
             </button>
             <button
               type="button"
               className="bw-ctrl-btn"
-              aria-label="Fermer la fenêtre tutoriel"
+              aria-label="Fermer la fenêtre vidéo"
               onClick={onClose}
             >
               Fermer (Esc)
@@ -271,7 +269,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
           <canvas
             ref={canvasRef}
             className="bw-canvas"
-            aria-label="Lecteur vidéo interactif BLIND WAR"
+            aria-label="Lecteur vidéo deux joueurs BLIND WAR"
           />
         </div>
 
@@ -341,26 +339,26 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
             </label>
           </div>
           <span style={{ fontSize: '0.82rem', color: '#cbd5e1' }}>
-            {activeBeat.scene.label} · {Math.floor(currentTimeSec)}s /{' '}
+            {activeTurn.turn.label} · {Math.floor(currentTimeSec)}s /{' '}
             {Math.ceil(totalDurationSec)}s
             {hasAudioTrack ? ' · Audio FR' : ''}
           </span>
         </div>
 
-        <div className="bw-chapters-row" role="group" aria-label="Scènes du tutoriel">
-          {timeline.scenes.map((sc, idx) => {
-            const targetSec = sc.startFrame / timeline.fps;
-            const isCurrent = activeBeat.sceneIndex === idx;
+        <div className="bw-chapters-row" role="group" aria-label="Scènes de la vidéo">
+          {timeline.turns.slice(0, 5).map((t, idx) => {
+            const targetSec = t.startFrame / timeline.fps;
+            const isCurrent = activeTurn.turnIndex === idx;
             return (
               <button
-                key={sc.id}
+                key={t.id}
                 type="button"
                 className="bw-ctrl-btn"
-                aria-label={`Aller à la scène ${sc.label}`}
+                aria-label={`Aller à ${t.label}`}
                 aria-pressed={isCurrent}
                 onClick={() => seekToTime(targetSec)}
               >
-                {sc.label}
+                {t.label}
               </button>
             );
           })}

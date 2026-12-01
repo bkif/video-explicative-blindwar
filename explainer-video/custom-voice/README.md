@@ -1,26 +1,21 @@
 # Custom Voiceover Overrides (`explainer-video/custom-voice/`)
 
-Drop your own real microphone recordings (`.wav` or `.mp3`) into this folder to automatically override any dialogue line in the **BLIND WAR** comedic explainer video.
+Drop your own real microphone recordings (`.wav` or `.mp3`) into this folder to override any dialogue line for **Alex** or **Maxime** in the **BLIND WAR** two-player tabletop promo video.
 
 ## Naming Convention
-Name each file after its `DialogueLine.id` from `explainer-video/storyboard.ts`:
+Name each file after its `DialogueTurn.id` from `explainer-video/storyboard.ts`:
 
-| File | Speaker | Script Line |
-| --- | --- | --- |
-| `01-leo.wav` (or `.mp3`) | Léo | Cold open hook (*"POV : tu crois manger un petit pion gratuit..."*) |
-| `02-sam.wav` | Sam | *"Attends, c'est juste des échecs sur un plateau neuf par neuf, facile !"* |
-| `03-leo.wav` | Léo | *"Regarde ta vue, chef. Toutes mes pièces sont masquées en pions..."* |
-| `04-sam.wav` | Sam | *"Pff, ton petit pion en E5 ? Je le mange avec mon Cavalier !"* |
-| `05-leo.wav` | Léo | *"Traquenard ! C'était ma Reine depuis le début !"* |
-| `06-sam.wav` | Sam | *"Mais c'est de la triche ! Comment je devine qui est qui ?"* |
-| `07-leo.wav` | Léo | *"Colle un de tes pions juste à côté..."* |
-| `08-leo.wav` | Léo | *"Tu croyais gagner ? Carte Pouvoir, échange mirage !..."* |
-| `09-sam.wav` | Sam | *"C'est bon, ma Tour fonce sur ton Élite ! ... QUOI ?!"* |
-| `10-leo.wav` | Léo | *"Bonk ! L'Élite, c'est Roi ou Reine uniquement, chef."* |
-| `11-sam.wav` | Sam | *"Revanche immédiate, j'ai compris le délire !"* |
-| `12-leo.wav` | Léo | *"Blind War par MHLGames. Tag ton pote qui rage aux échecs !"* |
+- `01-alex.wav` (or `.mp3`) — Two-shot intro & 9×9 secret setup behind folding screens
+- `02-maxime.wav` — OTS Player POV showing hidden physical masks
+- `03-alex.wav` — Verbal ability announcement keeping masks closed
+- `04-maxime.wav` — Révélateur 3×3 scan lifting 1 enemy mask for 2 turns
+- `05-alex.wav` — Builder wall placement & Phantom phasing straight through
+- `06-maxime.wav` — Bombardier X-shape blast (center + 4 diagonals)
+- `07-alex.wav` — Gardien shield & Bodybuilder throw over wall
+- `08-maxime.wav` — Provocateur permanent reveal once per match redirecting attack
+- `09-alex.wav` — Victory condition (capturing all opponent pieces) & closing line
 
 ## How It Works
-- Any line with a matching `.wav` or `.mp3` here is loaded directly and measured with `ffprobe`.
-- Scene timings, avatar lip-sync/bounce envelopes, SFX triggers, and subtitles automatically adapt to your exact recording lengths.
-- Any line without a custom file is synthesized automatically using expressive French neural voices via `edge-tts` (`fr-FR-HenriNeural` & `fr-FR-RemyMultilingualNeural`).
+- Any turn with a matching `.wav` or `.mp3` here is loaded directly and measured with `ffprobe`.
+- Camera cuts, lip-sync RMS envelopes, hand animations, Foley SFX, and subtitles automatically adapt to your recordings.
+- Any turn without a custom file is synthesized via `edge-tts` (`fr-FR-HenriNeural` for Alex, `fr-FR-RemyMultilingualNeural` for Maxime). Robotic TTS fallbacks are disabled.
