@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "render:tutorial-video": "tsx explainer-video/export-video.ts",
-    "render:tutorial-video:vertical": "tsx explainer-video/export-video.ts --vertical"
+    "render:tutorial-video:vertical": "tsx explainer-video/export-video.ts --vertical",
+    "render:promo-video": "tsx explainer-video/export-video.ts",
+    "render:promo-video:vertical": "tsx explainer-video/export-video.ts --vertical"
   },
   "dependencies": {
     "react": "^19.0.0",
