@@ -757,3 +757,166 @@ export function drawChapterProgressBar(
 
   ctx.restore();
 }
+
+export function computeScreenShake(
+  intensity: number,
+  timeSec: number,
+): { dx: number; dy: number } {
+  const amp = Math.max(0, intensity);
+  if (amp <= 0.01) return { dx: 0, dy: 0 };
+  return {
+    dx: Math.sin(timeSec * 67) * amp,
+    dy: Math.cos(timeSec * 83) * amp * 0.8,
+  };
+}
+
+/**
+ * Draws a punchy comic/anime callout stamp (e.g., "TRAQUENARD !", "NOPE !", "BONK !").
+ */
+export function drawComicCallout(
+  ctx: RenderContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  popT: number,
+  accentColor: string,
+  tiltRad = -0.09,
+): void {
+  const t = clamp(popT, 0, 1);
+  if (t <= 0.01) return;
+  const s = easeOutBack(t);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tiltRad);
+  ctx.scale(s, s);
+
+  const padX = 26;
+  ctx.font = `900 32px ${FONT_DISPLAY}`;
+  const textW = ctx.measureText(text).width;
+  const boxW = Math.max(170, textW + padX * 2);
+  const boxH = 58;
+
+  traceRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 14);
+  ctx.fillStyle = '#090714';
+  ctx.shadowColor = accentColor;
+  ctx.shadowBlur = 22;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = accentColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 2);
+  ctx.restore();
+}
+
+/**
+ * Draws the comedic "pion pot-de-colle" (stalker pawn) spy-binoculars + glowing rune tether
+ * forcing the adjacent disguised piece to sweat and drop its mask.
+ */
+export function drawStalkerPawnTether(
+  ctx: RenderContext2D,
+  boardRect: BoardRect,
+  pawnCol: number,
+  pawnRow: number,
+  targetCol: number,
+  targetRow: number,
+  tetherT: number,
+  timeSec: number,
+): void {
+  const t = clamp(tetherT, 0, 1);
+  if (t <= 0.01) return;
+
+  const pPos = boardSquareCenter(boardRect, pawnCol, pawnRow);
+  const tPos = boardSquareCenter(boardRect, targetCol, targetRow);
+
+  ctx.save();
+  // Dual glowing spy beams from Pawn to target
+  ctx.strokeStyle = BLIND_WAR_THEME.cyanRune;
+  ctx.lineWidth = 3.5;
+  ctx.setLineDash([8, 6]);
+  ctx.shadowColor = BLIND_WAR_THEME.cyanRune;
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(pPos.cx - 8, pPos.cy - 10);
+  ctx.lineTo(lerp(pPos.cx - 8, tPos.cx - 10, t), lerp(pPos.cy - 10, tPos.cy + 4, t));
+  ctx.moveTo(pPos.cx + 8, pPos.cy - 10);
+  ctx.lineTo(lerp(pPos.cx + 8, tPos.cx + 10, t), lerp(pPos.cy - 10, tPos.cy + 4, t));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.shadowBlur = 0;
+
+  // Mini spy binoculars on the scouting Pawn
+  const bY = pPos.cy - pPos.cellSize * 0.24;
+  ctx.fillStyle = '#0F172A';
+  ctx.strokeStyle = BLIND_WAR_THEME.goldBright;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(pPos.cx - 7, bY, 6, 0, Math.PI * 2);
+  ctx.arc(pPos.cx + 7, bY, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = BLIND_WAR_THEME.cyanRune;
+  ctx.beginPath();
+  ctx.arc(pPos.cx - 7, bY, 2.5, 0, Math.PI * 2);
+  ctx.arc(pPos.cx + 7, bY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sweat drop on caught target
+  if (t > 0.35) {
+    const dropY = tPos.cy - tPos.cellSize * 0.36 + ((timeSec * 24) % 10);
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(tPos.cx + tPos.cellSize * 0.3, dropY - 8);
+    ctx.quadraticCurveTo(tPos.cx + tPos.cellSize * 0.4, dropY + 4, tPos.cx + tPos.cellSize * 0.3, dropY + 8);
+    ctx.quadraticCurveTo(tPos.cx + tPos.cellSize * 0.2, dropY + 4, tPos.cx + tPos.cellSize * 0.3, dropY - 8);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the cartoon *BONK / CLANG* royal shield bounce impact when a non-royal piece attacks the Elite.
+ */
+export function drawShieldBounceImpact(
+  ctx: RenderContext2D,
+  cx: number,
+  cy: number,
+  impactT: number,
+): void {
+  const t = clamp(impactT, 0, 1);
+  if (t <= 0.01) return;
+
+  const alpha = 1 - t * 0.6;
+  const r = 24 + easeOutCubic(t) * 58;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = alpha;
+
+  // Starburst shockwave
+  ctx.strokeStyle = BLIND_WAR_THEME.royalGold;
+  ctx.lineWidth = 4;
+  ctx.shadowColor = BLIND_WAR_THEME.royalGold;
+  ctx.shadowBlur = 16;
+  ctx.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rad = i % 2 === 0 ? r : r * 0.48;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}

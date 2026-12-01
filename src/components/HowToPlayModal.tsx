@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderFrame } from '../../explainer-video/renderer';
 import {
-  MasterTimeline,
-  buildDefaultMasterTimeline,
-  getChapterAtFrame,
+  ResolvedTimeline,
+  buildDefaultComedyTimeline,
+  getBeatAtFrame,
 } from '../../explainer-video/storyboard';
 import { AspectMode, RenderContext2D, getDimensions } from '../../explainer-video/theme';
 
@@ -12,14 +12,16 @@ export interface HowToPlayModalProps {
   onClose: () => void;
 }
 
-function isMasterTimeline(data: unknown): data is MasterTimeline {
+function isResolvedTimeline(data: unknown): data is ResolvedTimeline {
   if (!data || typeof data !== 'object') return false;
-  const candidate = data as Partial<MasterTimeline>;
+  const candidate = data as Partial<ResolvedTimeline>;
   return (
     typeof candidate.fps === 'number' &&
     typeof candidate.totalFrames === 'number' &&
-    Array.isArray(candidate.chapters) &&
-    candidate.chapters.length > 0
+    Array.isArray(candidate.scenes) &&
+    candidate.scenes.length > 0 &&
+    Array.isArray(candidate.lines) &&
+    candidate.lines.length > 0
   );
 }
 
@@ -27,8 +29,8 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const defaultTimeline = useMemo(() => buildDefaultMasterTimeline(), []);
-  const [timeline, setTimeline] = useState<MasterTimeline>(defaultTimeline);
+  const defaultTimeline = useMemo(() => buildDefaultComedyTimeline(), []);
+  const [timeline, setTimeline] = useState<ResolvedTimeline>(defaultTimeline);
   const [hasAudioTrack, setHasAudioTrack] = useState<boolean>(false);
 
   const [aspectRatio, setAspectRatio] = useState<AspectMode>('16:9');
@@ -48,7 +50,6 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
 
   const totalDurationSec = timeline.totalFrames / timeline.fps;
 
-  // Load measured timeline JSON & check if master MP3 exists
   useEffect(() => {
     let active = true;
     fetch('/blind-war-timeline.json')
@@ -58,12 +59,12 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
         return (await res.json()) as unknown;
       })
       .then((json) => {
-        if (!active || !isMasterTimeline(json)) return;
+        if (!active || !isResolvedTimeline(json)) return;
         setTimeline(json);
         setHasAudioTrack(true);
       })
       .catch(() => {
-        // Fallback smoothly to default timeline without audio file
+        // Fallback smoothly to default timeline
       });
 
     return () => {
@@ -72,7 +73,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
   }, []);
 
   const drawAtTime = useCallback(
-    (timeSec: number, aspect: AspectMode, subtitlesOn: boolean, tl: MasterTimeline) => {
+    (timeSec: number, aspect: AspectMode, subtitlesOn: boolean, tl: ResolvedTimeline) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const { width, height } = getDimensions(aspect);
@@ -90,7 +91,6 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
     [],
   );
 
-  // Sync audio element volume & mute state
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -98,7 +98,6 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
     audio.volume = volume;
   }, [isMuted, volume, hasAudioTrack]);
 
-  // Reset playback state when modal opens/closes
   useEffect(() => {
     const audio = audioRef.current;
     if (!isOpen) {
@@ -112,7 +111,6 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
     setIsPlaying(!prefersReduced);
   }, [isOpen]);
 
-  // Sync <audio> play/pause with React state
   useEffect(() => {
     const audio = audioRef.current;
     if (!isOpen || !hasAudioTrack || !audio) return;
@@ -121,20 +119,18 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
         audio.currentTime = timeRef.current;
       }
       void audio.play().catch(() => {
-        // Browser autoplay policy may block unmuted play before user gesture; keep visual clock running
+        // Autoplay policy fallback
       });
     } else {
       audio.pause();
     }
   }, [isOpen, isPlaying, hasAudioTrack]);
 
-  // Redraw whenever scrubbed time, aspect ratio, or subtitle toggle changes
   useEffect(() => {
     if (!isOpen) return;
     drawAtTime(currentTimeSec, aspectRatio, showSubtitles, timeline);
   }, [isOpen, currentTimeSec, aspectRatio, showSubtitles, timeline, drawAtTime]);
 
-  // 60fps deterministic loop driven by <audio>.currentTime when available
   useEffect(() => {
     if (!isOpen || !isPlaying) return;
     let rafId = 0;
@@ -179,7 +175,6 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
     [hasAudioTrack, totalDurationSec],
   );
 
-  // Keyboard shortcuts: Space, M, C, ArrowLeft, ArrowRight, Escape
   useEffect(() => {
     if (!isOpen) return;
 
@@ -214,7 +209,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
 
   if (!isOpen) return null;
 
-  const activeChapter = getChapterAtFrame(currentTimeSec * timeline.fps, timeline);
+  const activeBeat = getBeatAtFrame(currentTimeSec * timeline.fps, timeline);
 
   return (
     <div
@@ -239,7 +234,7 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
         <div className="bw-modal-top">
           <div>
             <h2 id="bw-modal-heading" className="bw-modal-title">
-              Comment jouer à BLIND WAR — Tutoriel Vidéo
+              BLIND WAR — Léo vs Sam (Comment jouer)
             </h2>
           </div>
           <div className="bw-control-group">
@@ -346,26 +341,26 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
             </label>
           </div>
           <span style={{ fontSize: '0.82rem', color: '#cbd5e1' }}>
-            {activeChapter.chapter.label} · {Math.floor(currentTimeSec)}s /{' '}
+            {activeBeat.scene.label} · {Math.floor(currentTimeSec)}s /{' '}
             {Math.ceil(totalDurationSec)}s
             {hasAudioTrack ? ' · Audio FR' : ''}
           </span>
         </div>
 
-        <div className="bw-chapters-row" role="group" aria-label="Chapitres du tutoriel">
-          {timeline.chapters.map((ch, idx) => {
-            const targetSec = ch.startFrame / timeline.fps;
-            const isCurrent = activeChapter.chapterIndex === idx;
+        <div className="bw-chapters-row" role="group" aria-label="Scènes du tutoriel">
+          {timeline.scenes.map((sc, idx) => {
+            const targetSec = sc.startFrame / timeline.fps;
+            const isCurrent = activeBeat.sceneIndex === idx;
             return (
               <button
-                key={ch.id}
+                key={sc.id}
                 type="button"
                 className="bw-ctrl-btn"
-                aria-label={`Aller au chapitre ${ch.label}`}
+                aria-label={`Aller à la scène ${sc.label}`}
                 aria-pressed={isCurrent}
                 onClick={() => seekToTime(targetSec)}
               >
-                {ch.label}
+                {sc.label}
               </button>
             );
           })}

@@ -1,15 +1,16 @@
-# BLIND WAR — Voiced & Subtitled Programmatic Explainer Pipeline
+# BLIND WAR — Viral Comedic Explainer Video & Interactive Player
 
-Deterministic Canvas 2D + French neural TTS + procedural SFX/music + FFmpeg explainer video pipeline and audio-synced 60fps interactive player for **BLIND WAR** by **MHLGames**.
+100% programmatic, deterministic Canvas 2D + expressive French neural dialogue + procedural comedy SFX + FFmpeg explainer pipeline for **BLIND WAR** by **MHLGames**.
 
-## Architecture
-- **Visual Engine:** Split celestial marble/gold vs. cosmic obsidian/violet/cyan aesthetic with winged masquerade crown emblem, `9×9` board, Fog of Deception mask toggling, Adjacent Pawn Reveal scanner, holographic Power Card flip + cooldown ring, and Royal-Only Elite shield.
-- **French Voiceover (`explainer-video/audio.ts`):** Synthesizes per-chapter French narration (`edge-tts` `fr-FR-HenriNeural` with automatic fallback to `espeak-ng` or timed silent pacing), measures exact spoken durations with `ffprobe`, and adapts chapter lengths dynamically (`+0.55s` buffer).
-- **Procedural Audio & Voice-Ducking:** Synthesizes dual-world ambient music + synced chess/rune/card/shield SFX directly in stereo 16-bit PCM WAV with smooth cosine voice-ducking during narration.
-- **Subtitles (`explainer-video/subtitles.ts`):** Renders burned-in high-contrast dynamic subtitles in safe zones (`16:9` and `9:16` TikTok) and exports `public/blind-war-how-to-play.srt` (embedded as `mov_text`).
+## Format: Léo vs. Sam Live Animated Match
+- **Anti-Scroll 2-Second Cold Open:** Instant comedic disaster on the `9×9` board (*"POV : tu crois manger un petit pion gratuit…"*).
+- **Reactive Anime/Cartoon Avatars:** Léo (smug chaos teacher, `fr-FR-HenriNeural`) and Sam (overconfident chess purist, `fr-FR-RemyMultilingualNeural`) with live RMS-driven mouth/bounce animation and emotion states (`smug`, `shocked`, `sweating`, `shades`, `rage`).
+- **Custom Real Mic Override (`explainer-video/custom-voice/`):** Drop `01-leo.wav`, `02-sam.wav`, etc. to override any line with real microphone recordings—zero robotic TTS fallbacks.
+- **Procedural Comedy SFX & Voice Ducking:** Record scratch + sub-bass drop, chess clacks, stalker-pawn radar hum, card-slam whoosh, cartoon metallic *BONK* bounce, and cosine voice-ducking.
+- **TikTok-Style Subtitles:** Speaker-color-coded pop-in captions in `16:9` and `9:16` safe zones + embedded `.srt` (`mov_text`).
 
 ## Commands
-- `npm run dev` — Launch the interactive audio-synced 60fps player (**Comment jouer / How to Play**)
-- `npm run render:tutorial-video` — Export `public/blind-war-how-to-play.mp4` (`16:9`, H.264 + AAC + `mov_text`), `.srt`, and browser `.mp3`
+- `npm run dev` — Launch the audio-synced 60fps interactive player (**Comment jouer / How to Play**)
+- `npm run render:tutorial-video` — Export `public/blind-war-how-to-play.mp4` (`16:9`, H.264 + AAC + `mov_text`)
 - `npm run render:tutorial-video:vertical` — Export `public/blind-war-tiktok.mp4` (`9:16`, H.264 + AAC + `mov_text`)
 - `npm run typecheck && npm run lint && npm test && npm run build` — Verify TypeScript, ESLint, Vitest, and Vite production build

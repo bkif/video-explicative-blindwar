@@ -1,190 +1,466 @@
 import { clamp } from './primitives';
-import { SubtitleCue, splitNarrationIntoCues } from './subtitles';
+import { SubtitleCue, splitDialogueIntoCues } from './subtitles';
+import type { AvatarEmotion, SpeakerId } from './theme';
 
-export type { SubtitleCue };
+export type { AvatarEmotion, SpeakerId, SubtitleCue };
 
 export const VIDEO_FPS = 30;
-export const CHAPTER_BUFFER_SECONDS = 0.55;
-export const MIN_CHAPTER_SECONDS = 4.2;
+export const COMEDY_BEAT_BUFFER_SECONDS = 0.35;
 
-export type ChapterId = 'hook' | 'board-fog' | 'pawn-scout' | 'cards-elite' | 'recap';
+export type SceneId =
+  | 'cold-open'
+  | 'fake-pawn-trap'
+  | 'stalker-pawn'
+  | 'card-and-boss'
+  | 'outro';
 
-export interface StoryboardChapterSpec {
-  readonly id: ChapterId;
-  readonly label: string;
-  readonly headline: string;
-  readonly caption: string;
-  readonly narration: string;
-  readonly highlightWords: readonly string[];
-  readonly defaultSpokenSec: number;
+export type SfxCueId =
+  | 'none'
+  | 'bass-drop'
+  | 'chess-click'
+  | 'mask-whoosh'
+  | 'record-scratch'
+  | 'stalker-radar'
+  | 'card-slam'
+  | 'shield-bonk'
+  | 'royal-chime'
+  | 'outro-chord';
+
+export interface DialogueLine {
+  readonly id: string;
+  readonly sceneId: SceneId;
+  readonly speaker: SpeakerId;
+  readonly emotion: AvatarEmotion;
+  readonly otherEmotion: AvatarEmotion;
+  readonly text: string;
+  readonly rate?: string;
+  readonly pitch?: string;
+  readonly sfxCue?: SfxCueId;
+  readonly defaultSec: number;
+  readonly highlightWords?: readonly string[];
 }
 
-export interface ResolvedChapter {
-  readonly id: ChapterId;
+export interface BoardActionKeyframe {
+  readonly atProgress: number;
+  readonly moveFrom?: readonly [number, number];
+  readonly moveTo?: readonly [number, number];
+  readonly revealCell?: readonly [number, number];
+  readonly freezeImpact?: boolean;
+  readonly activateCard?: string;
+  readonly bounceCell?: readonly [number, number];
+}
+
+export interface ComedySceneSpec {
+  readonly id: SceneId;
   readonly label: string;
   readonly headline: string;
-  readonly caption: string;
-  readonly narration: string;
+  readonly keyframes: readonly BoardActionKeyframe[];
+}
+
+export interface ResolvedLine {
+  readonly id: string;
+  readonly sceneId: SceneId;
+  readonly speaker: SpeakerId;
+  readonly emotion: AvatarEmotion;
+  readonly otherEmotion: AvatarEmotion;
+  readonly text: string;
+  readonly sfxCue: SfxCueId;
   readonly startFrame: number;
   readonly durationFrames: number;
   readonly spokenDurationSec: number;
   readonly cues: readonly SubtitleCue[];
 }
 
-export interface MasterTimeline {
+export interface ResolvedScene {
+  readonly id: SceneId;
+  readonly label: string;
+  readonly headline: string;
+  readonly startFrame: number;
+  readonly durationFrames: number;
+  readonly keyframes: readonly BoardActionKeyframe[];
+}
+
+export interface ResolvedTimeline {
   readonly fps: number;
   readonly totalFrames: number;
-  readonly chapters: readonly ResolvedChapter[];
+  readonly scenes: readonly ResolvedScene[];
+  readonly lines: readonly ResolvedLine[];
+  readonly amplitudeEnvelope: readonly number[];
   readonly masterAudioPath: string;
   readonly srtPath: string;
 }
 
-export const STORYBOARD_CHAPTERS: readonly StoryboardChapterSpec[] = [
+export const COMEDY_SCENES: readonly ComedySceneSpec[] = [
   {
-    id: 'hook',
-    label: '01 · DUALITÉ',
-    headline: 'BLIND WAR',
-    caption: 'Stratégie, mémoire, bluff & pouvoirs — par MHLGames',
-    narration:
-      "Bienvenue dans Blind War, par MHLGames. Un jeu d'échecs tactique où bluff, mémoire et pouvoirs renversent chaque partie.",
-    highlightWords: ['Blind War', 'MHLGames', 'bluff', 'mémoire', 'pouvoirs'],
-    defaultSpokenSec: 6.8,
+    id: 'cold-open',
+    label: '01 · LE PIÈGE',
+    headline: 'BLIND WAR — C’EST PAS DES ÉCHECS NORMAUX',
+    keyframes: [
+      { atProgress: 0.05, freezeImpact: true, revealCell: [4, 4] },
+      { atProgress: 0.55, revealCell: [4, 4] },
+    ],
   },
   {
-    id: 'board-fog',
-    label: '02 · 9×9 & MASQUES',
-    headline: 'ÉCHIQUIER 9×9 • PIÈCES MASQUÉES',
-    caption: "À l'aveugle : les ennemis semblent être de simples pions.",
-    narration:
-      "Sur un échiquier neuf par neuf, vos pièces sont masquées aux yeux de l'adversaire : une Reine peut se cacher sous l'apparence d'un simple pion.",
-    highlightWords: ['neuf par neuf', 'masquées', 'Reine', 'pion'],
-    defaultSpokenSec: 7.4,
+    id: 'fake-pawn-trap',
+    label: '02 · TRAQUENARD',
+    headline: 'GAG #1 · LE FAUX PION EN E5',
+    keyframes: [
+      { atProgress: 0.15, moveFrom: [3, 6], moveTo: [4, 4] },
+      { atProgress: 0.52, freezeImpact: true, revealCell: [4, 4] },
+    ],
   },
   {
-    id: 'pawn-scout',
+    id: 'stalker-pawn',
     label: '03 · PION COLLÉ',
-    headline: 'RÉVÉLATION PAR PION COLLÉ',
-    caption: 'Collez un pion à un ennemi pour révéler sa vraie identité.',
-    narration:
-      "Collez l'un de vos pions contre une pièce ennemie pour lever son masque et révéler sa vraie nature tant qu'il reste au contact.",
-    highlightWords: ['pions', 'masque', 'révéler', 'contact'],
-    defaultSpokenSec: 6.9,
+    headline: 'GAG #2 · LE PION POT-DE-COLLE',
+    keyframes: [
+      { atProgress: 0.25, moveFrom: [3, 5], moveTo: [3, 4] },
+      { atProgress: 0.52, revealCell: [3, 3] },
+    ],
   },
   {
-    id: 'cards-elite',
-    label: '04 · POUVOIRS & ÉLITE',
-    headline: 'POUVOIRS & PIÈCE ÉLITE',
-    caption: 'Cartes à cooldown. Seul le Roi ou la Reine élimine l’Élite.',
-    narration:
-      "Déclenchez des cartes de pouvoirs à temps de recharge pour inverser le destin, et traquez la pièce élite, éliminable uniquement par le Roi ou la Reine.",
-    highlightWords: ['pouvoirs', 'recharge', 'pièce élite', 'Roi', 'Reine'],
-    defaultSpokenSec: 8.6,
+    id: 'card-and-boss',
+    label: '04 · UNO & ÉLITE',
+    headline: 'GAG #3 · CARTE POUVOIR & MUR ROYAL',
+    keyframes: [
+      { atProgress: 0.12, activateCard: 'ÉCHANGE MIRAGE' },
+      { atProgress: 0.54, moveFrom: [4, 7], moveTo: [4, 3], bounceCell: [4, 3] },
+    ],
   },
   {
-    id: 'recap',
-    label: '05 · JOUER',
-    headline: 'PERCEZ LE MASQUE',
-    caption: '9×9 • Pièces masquées • Pion collé • Pouvoirs • Élite Royale',
-    narration:
-      'Stratégie, mémoire et bluff : saurez-vous percer le masque dans Blind War ?',
-    highlightWords: ['Stratégie', 'mémoire', 'bluff', 'Blind War'],
-    defaultSpokenSec: 4.8,
+    id: 'outro',
+    label: '05 · REVANCHE',
+    headline: 'BLIND WAR · PAR MHLGAMES',
+    keyframes: [],
   },
 ] as const;
 
-export function resolveMasterTimeline(
-  spokenDurationsSec: readonly number[],
+export const DIALOGUE_LINES: readonly DialogueLine[] = [
+  {
+    id: '01-leo',
+    sceneId: 'cold-open',
+    speaker: 'leo',
+    emotion: 'shades',
+    otherEmotion: 'shocked',
+    text: 'POV : tu crois manger un petit pion gratuit… et tu te fais atomiser par une Reine déguisée !',
+    rate: '+12%',
+    pitch: '+2Hz',
+    sfxCue: 'bass-drop',
+    defaultSec: 4.6,
+    highlightWords: ['POV', 'pion', 'atomiser', 'Reine'],
+  },
+  {
+    id: '02-sam',
+    sceneId: 'cold-open',
+    speaker: 'sam',
+    emotion: 'smug',
+    otherEmotion: 'smug',
+    text: 'Attends, c’est juste des échecs sur un plateau neuf par neuf, facile !',
+    rate: '+10%',
+    pitch: '+4Hz',
+    sfxCue: 'chess-click',
+    defaultSec: 3.4,
+    highlightWords: ['neuf par neuf', 'facile'],
+  },
+  {
+    id: '03-leo',
+    sceneId: 'cold-open',
+    speaker: 'leo',
+    emotion: 'smug',
+    otherEmotion: 'sweating',
+    text: 'Regarde ta vue, chef. Toutes mes pièces sont masquées en pions. Bonne chance à ta mémoire !',
+    rate: '+10%',
+    pitch: '+0Hz',
+    sfxCue: 'mask-whoosh',
+    defaultSec: 4.5,
+    highlightWords: ['masquées', 'pions', 'mémoire'],
+  },
+  {
+    id: '04-sam',
+    sceneId: 'fake-pawn-trap',
+    speaker: 'sam',
+    emotion: 'smug',
+    otherEmotion: 'smug',
+    text: 'Pff, ton petit pion en E5 ? Je le mange avec mon Cavalier !',
+    rate: '+11%',
+    pitch: '+5Hz',
+    sfxCue: 'chess-click',
+    defaultSec: 3.1,
+    highlightWords: ['E5', 'Cavalier'],
+  },
+  {
+    id: '05-leo',
+    sceneId: 'fake-pawn-trap',
+    speaker: 'leo',
+    emotion: 'shades',
+    otherEmotion: 'shocked',
+    text: 'Traquenard ! C’était ma Reine depuis le début !',
+    rate: '+14%',
+    pitch: '+3Hz',
+    sfxCue: 'record-scratch',
+    defaultSec: 2.4,
+    highlightWords: ['Traquenard', 'Reine'],
+  },
+  {
+    id: '06-sam',
+    sceneId: 'stalker-pawn',
+    speaker: 'sam',
+    emotion: 'rage',
+    otherEmotion: 'smug',
+    text: 'Mais c’est de la triche ! Comment je devine qui est qui ?',
+    rate: '+15%',
+    pitch: '+6Hz',
+    sfxCue: 'none',
+    defaultSec: 2.8,
+    highlightWords: ['triche', 'devine'],
+  },
+  {
+    id: '07-leo',
+    sceneId: 'stalker-pawn',
+    speaker: 'leo',
+    emotion: 'smug',
+    otherEmotion: 'sweating',
+    text: 'Colle un de tes pions juste à côté. Tant qu’il reste pot-de-colle, le masque tombe !',
+    rate: '+10%',
+    pitch: '+1Hz',
+    sfxCue: 'stalker-radar',
+    defaultSec: 4.2,
+    highlightWords: ['Colle', 'pions', 'pot-de-colle', 'masque'],
+  },
+  {
+    id: '08-leo',
+    sceneId: 'card-and-boss',
+    speaker: 'leo',
+    emotion: 'shades',
+    otherEmotion: 'shocked',
+    text: 'Tu croyais gagner ? Carte Pouvoir, échange mirage ! Et elle part en temps de recharge.',
+    rate: '+12%',
+    pitch: '+2Hz',
+    sfxCue: 'card-slam',
+    defaultSec: 4.4,
+    highlightWords: ['Carte Pouvoir', 'recharge'],
+  },
+  {
+    id: '09-sam',
+    sceneId: 'card-and-boss',
+    speaker: 'sam',
+    emotion: 'rage',
+    otherEmotion: 'shades',
+    text: 'C’est bon, ma Tour fonce sur ton Élite ! … QUOI ?!',
+    rate: '+14%',
+    pitch: '+6Hz',
+    sfxCue: 'shield-bonk',
+    defaultSec: 3.1,
+    highlightWords: ['Tour', 'Élite', 'QUOI'],
+  },
+  {
+    id: '10-leo',
+    sceneId: 'card-and-boss',
+    speaker: 'leo',
+    emotion: 'shades',
+    otherEmotion: 'rage',
+    text: 'Bonk ! L’Élite, c’est Roi ou Reine uniquement, chef.',
+    rate: '+10%',
+    pitch: '-1Hz',
+    sfxCue: 'royal-chime',
+    defaultSec: 2.9,
+    highlightWords: ['Bonk', 'Roi', 'Reine'],
+  },
+  {
+    id: '11-sam',
+    sceneId: 'outro',
+    speaker: 'sam',
+    emotion: 'rage',
+    otherEmotion: 'smug',
+    text: 'Revanche immédiate, j’ai compris le délire !',
+    rate: '+14%',
+    pitch: '+4Hz',
+    sfxCue: 'outro-chord',
+    defaultSec: 2.4,
+    highlightWords: ['Revanche'],
+  },
+  {
+    id: '12-leo',
+    sceneId: 'outro',
+    speaker: 'leo',
+    emotion: 'shades',
+    otherEmotion: 'sweating',
+    text: 'Blind War par MHLGames. Tag ton pote qui rage aux échecs !',
+    rate: '+10%',
+    pitch: '+1Hz',
+    sfxCue: 'none',
+    defaultSec: 3.4,
+    highlightWords: ['Blind War', 'MHLGames', 'pote', 'rage'],
+  },
+] as const;
+
+export function resolveComedyTimeline(
+  measuredDurationsById: Readonly<Record<string, number>>,
   options: {
     fps?: number;
+    amplitudeEnvelope?: readonly number[];
     masterAudioPath?: string;
     srtPath?: string;
   } = {},
-): MasterTimeline {
+): ResolvedTimeline {
   const fps = options.fps ?? VIDEO_FPS;
-  const masterAudioPath = options.masterAudioPath ?? 'public/blind-war-audio.mp3';
-  const srtPath = options.srtPath ?? 'public/blind-war-how-to-play.srt';
+  const masterAudioPath = options.masterAudioPath ?? '/blind-war-audio.mp3';
+  const srtPath = options.srtPath ?? '/blind-war-how-to-play.srt';
 
   let cursorFrame = 0;
-  const chapters: ResolvedChapter[] = STORYBOARD_CHAPTERS.map((spec, idx) => {
-    const measured = spokenDurationsSec[idx];
+  const resolvedLines: ResolvedLine[] = [];
+  const sceneBounds = new Map<SceneId, { startFrame: number; endFrame: number }>();
+
+  for (const spec of DIALOGUE_LINES) {
+    const measured = measuredDurationsById[spec.id];
     const spokenSec =
       typeof measured === 'number' && Number.isFinite(measured) && measured > 0
         ? measured
-        : spec.defaultSpokenSec;
-    const totalChapterSec = Math.max(MIN_CHAPTER_SECONDS, spokenSec + CHAPTER_BUFFER_SECONDS);
-    const durationFrames = Math.ceil(totalChapterSec * fps);
+        : spec.defaultSec;
+    const totalLineSec = spokenSec + COMEDY_BEAT_BUFFER_SECONDS;
+    const durationFrames = Math.max(18, Math.ceil(totalLineSec * fps));
     const startSec = cursorFrame / fps;
 
-    const cues = splitNarrationIntoCues(
-      spec.narration,
+    const cues = splitDialogueIntoCues(
+      spec.text,
+      spec.speaker,
       startSec,
       spokenSec,
       spec.highlightWords,
     );
 
-    const resolved: ResolvedChapter = {
+    resolvedLines.push({
       id: spec.id,
-      label: spec.label,
-      headline: spec.headline,
-      caption: spec.caption,
-      narration: spec.narration,
+      sceneId: spec.sceneId,
+      speaker: spec.speaker,
+      emotion: spec.emotion,
+      otherEmotion: spec.otherEmotion,
+      text: spec.text,
+      sfxCue: spec.sfxCue ?? 'none',
       startFrame: cursorFrame,
       durationFrames,
       spokenDurationSec: spokenSec,
       cues,
-    };
+    });
+
+    const existing = sceneBounds.get(spec.sceneId);
+    if (!existing) {
+      sceneBounds.set(spec.sceneId, {
+        startFrame: cursorFrame,
+        endFrame: cursorFrame + durationFrames,
+      });
+    } else {
+      existing.endFrame = cursorFrame + durationFrames;
+    }
 
     cursorFrame += durationFrames;
-    return resolved;
+  }
+
+  const scenes: ResolvedScene[] = COMEDY_SCENES.map((sc) => {
+    const bounds = sceneBounds.get(sc.id) ?? { startFrame: 0, endFrame: fps };
+    return {
+      id: sc.id,
+      label: sc.label,
+      headline: sc.headline,
+      startFrame: bounds.startFrame,
+      durationFrames: Math.max(1, bounds.endFrame - bounds.startFrame),
+      keyframes: sc.keyframes,
+    };
   });
+
+  // Synthetic fallback amplitude envelope if not supplied by PCM analysis
+  const envelope =
+    options.amplitudeEnvelope && options.amplitudeEnvelope.length > 0
+      ? options.amplitudeEnvelope
+      : Array.from({ length: cursorFrame }, (_, f) => {
+          const line = resolvedLines.find(
+            (l) => f >= l.startFrame && f < l.startFrame + Math.floor(l.spokenDurationSec * fps),
+          );
+          if (!line) return 0;
+          return 0.35 + 0.5 * Math.abs(Math.sin(f * 0.65));
+        });
 
   return {
     fps,
     totalFrames: cursorFrame,
-    chapters,
+    scenes,
+    lines: resolvedLines,
+    amplitudeEnvelope: envelope,
     masterAudioPath,
     srtPath,
   };
 }
 
-export function buildDefaultMasterTimeline(fps = VIDEO_FPS): MasterTimeline {
-  return resolveMasterTimeline(
-    STORYBOARD_CHAPTERS.map((ch) => ch.defaultSpokenSec),
-    { fps },
-  );
+export function buildDefaultComedyTimeline(fps = VIDEO_FPS): ResolvedTimeline {
+  return resolveComedyTimeline({}, { fps });
 }
 
-export interface ActiveChapterState {
-  chapter: ResolvedChapter;
-  chapterIndex: number;
-  localFrame: number;
-  localProgress: number;
+export interface ActiveBeatState {
+  readonly scene: ResolvedScene;
+  readonly sceneIndex: number;
+  readonly sceneProgress: number;
+  readonly line: ResolvedLine;
+  readonly lineProgress: number;
+  readonly leoEmotion: AvatarEmotion;
+  readonly samEmotion: AvatarEmotion;
+  readonly amplitude: number;
 }
 
-export function getChapterAtFrame(
+export function getBeatAtFrame(
   frameIndex: number,
-  timeline: MasterTimeline,
-): ActiveChapterState {
+  timeline: ResolvedTimeline,
+): ActiveBeatState {
   const clamped = clamp(frameIndex, 0, Math.max(0.0001, timeline.totalFrames - 1e-6));
-  for (let i = 0; i < timeline.chapters.length; i++) {
-    const ch = timeline.chapters[i];
-    if (!ch) continue;
-    const end = ch.startFrame + ch.durationFrames;
-    if (clamped >= ch.startFrame && clamped < end) {
-      const localFrame = clamped - ch.startFrame;
-      return {
-        chapter: ch,
-        chapterIndex: i,
-        localFrame,
-        localProgress: clamp(localFrame / Math.max(1, ch.durationFrames), 0, 1),
-      };
+
+  let activeLine = timeline.lines[timeline.lines.length - 1]!;
+  for (const l of timeline.lines) {
+    if (clamped >= l.startFrame && clamped < l.startFrame + l.durationFrames) {
+      activeLine = l;
+      break;
     }
   }
-  const fallback = timeline.chapters[timeline.chapters.length - 1]!;
+
+  let activeScene = timeline.scenes[timeline.scenes.length - 1]!;
+  let sceneIndex = timeline.scenes.length - 1;
+  for (let i = 0; i < timeline.scenes.length; i++) {
+    const sc = timeline.scenes[i]!;
+    if (sc.id === activeLine.sceneId) {
+      activeScene = sc;
+      sceneIndex = i;
+      break;
+    }
+  }
+
+  const sceneProgress = clamp(
+    (clamped - activeScene.startFrame) / Math.max(1, activeScene.durationFrames),
+    0,
+    1,
+  );
+  const lineProgress = clamp(
+    (clamped - activeLine.startFrame) / Math.max(1, activeLine.durationFrames),
+    0,
+    1,
+  );
+
+  const envIdx = Math.min(
+    timeline.amplitudeEnvelope.length - 1,
+    Math.max(0, Math.floor(clamped)),
+  );
+  const amplitude = timeline.amplitudeEnvelope[envIdx] ?? 0;
+
+  const leoEmotion =
+    activeLine.speaker === 'leo' ? activeLine.emotion : activeLine.otherEmotion;
+  const samEmotion =
+    activeLine.speaker === 'sam' ? activeLine.emotion : activeLine.otherEmotion;
+
   return {
-    chapter: fallback,
-    chapterIndex: timeline.chapters.length - 1,
-    localFrame: fallback.durationFrames - 1,
-    localProgress: 1,
+    scene: activeScene,
+    sceneIndex,
+    sceneProgress,
+    line: activeLine,
+    lineProgress,
+    leoEmotion,
+    samEmotion,
+    amplitude,
   };
 }

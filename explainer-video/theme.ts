@@ -574,3 +574,262 @@ export function drawTextWithShadow(
   }
   ctx.restore();
 }
+
+export type SpeakerId = 'leo' | 'sam';
+export type AvatarEmotion = 'smug' | 'shocked' | 'sweating' | 'shades' | 'rage';
+
+/**
+ * Draws radial anime speed-lines for comedic freeze-frames and trap impacts.
+ */
+export function drawAnimeSpeedLines(
+  ctx: RenderContext2D,
+  width: number,
+  height: number,
+  centerX: number,
+  centerY: number,
+  intensity: number,
+  color = 'rgba(248, 216, 120, 0.34)',
+  timeSec = 0,
+): void {
+  if (intensity <= 0.01) return;
+  const maxR = Math.hypot(width, height);
+  const innerR = Math.min(width, height) * 0.24;
+  const rays = 36;
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, intensity);
+  ctx.fillStyle = color;
+  for (let i = 0; i < rays; i++) {
+    const baseAngle = (i / rays) * Math.PI * 2 + Math.sin(timeSec * 14 + i) * 0.025;
+    const spread = (i % 3 === 0 ? 0.03 : 0.015) * intensity;
+    const r0 = innerR * (0.85 + (i % 4) * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(centerX + Math.cos(baseAngle) * r0, centerY + Math.sin(baseAngle) * r0);
+    ctx.lineTo(
+      centerX + Math.cos(baseAngle - spread) * maxR,
+      centerY + Math.sin(baseAngle - spread) * maxR,
+    );
+    ctx.lineTo(
+      centerX + Math.cos(baseAngle + spread) * maxR,
+      centerY + Math.sin(baseAngle + spread) * maxR,
+    );
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export interface AvatarDrawOptions {
+  readonly cx: number;
+  readonly cy: number;
+  readonly radius: number;
+  readonly speaker: SpeakerId;
+  readonly emotion: AvatarEmotion;
+  readonly mouthOpen: number; // 0..1 driven by audio RMS envelope
+  readonly isSpeaking: boolean;
+  readonly timeSec: number;
+}
+
+/**
+ * Draws reactive anime/cartoon character portrait badges for Léo (smug chaos teacher)
+ * and Sam (overconfident chess purist).
+ */
+export function drawCharacterAvatar(ctx: RenderContext2D, opts: AvatarDrawOptions): void {
+  const { cx, cy, radius: r, speaker, emotion, isSpeaking, timeSec } = opts;
+  const mouth = Math.max(0, Math.min(1, opts.mouthOpen));
+  const isLeo = speaker === 'leo';
+  const accent = isLeo ? BLIND_WAR_THEME.goldBright : BLIND_WAR_THEME.cyanRune;
+  const bounceY = isSpeaking ? -Math.abs(Math.sin(timeSec * 16)) * r * 0.08 * (0.4 + mouth) : 0;
+  const rageShake = emotion === 'rage' ? Math.sin(timeSec * 45) * 3 : 0;
+
+  ctx.save();
+  ctx.translate(cx + rageShake, cy + bounceY);
+
+  // Outer glowing portrait ring
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+  ctx.fillStyle = isLeo ? 'rgba(20, 14, 34, 0.94)' : 'rgba(11, 16, 36, 0.94)';
+  if (isSpeaking) {
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 18 + mouth * 12;
+  }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = isSpeaking ? accent : 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = isSpeaking ? 4 : 2.2;
+  ctx.stroke();
+
+  // Clip interior portrait
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Portrait backdrop
+  const bg = ctx.createLinearGradient(-r, -r, r, r);
+  if (emotion === 'rage') {
+    bg.addColorStop(0, '#581C3A');
+    bg.addColorStop(1, '#1A0B1C');
+  } else if (isLeo) {
+    bg.addColorStop(0, '#3D2B12');
+    bg.addColorStop(1, '#151026');
+  } else {
+    bg.addColorStop(0, '#102A43');
+    bg.addColorStop(1, '#120D24');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+
+  // Shoulders / hoodie
+  ctx.fillStyle = isLeo ? '#D4A039' : '#3B82F6';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.88, r * 0.72, r * 0.46, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = '#FCE1C6';
+  ctx.strokeStyle = '#2B1B17';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, r * 0.04, r * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Hair (Léo: spiky gold-tinted dark hair; Sam: tousled dark navy hair)
+  ctx.fillStyle = isLeo ? '#2A1D12' : '#1E293B';
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.08, r * 0.5, Math.PI, Math.PI * 2);
+  ctx.lineTo(r * 0.48, -r * 0.14);
+  ctx.lineTo(r * 0.24, -r * 0.34);
+  ctx.lineTo(0, -r * 0.16);
+  ctx.lineTo(-r * 0.24, -r * 0.36);
+  ctx.lineTo(-r * 0.48, -r * 0.12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Eyes by emotion
+  if (emotion === 'shades') {
+    // Descending golden "DEAL WITH IT" shades
+    ctx.fillStyle = '#090714';
+    ctx.strokeStyle = BLIND_WAR_THEME.goldBright;
+    ctx.lineWidth = 2;
+    ctx.fillRect(-r * 0.36, -r * 0.11, r * 0.3, r * 0.16);
+    ctx.strokeRect(-r * 0.36, -r * 0.11, r * 0.3, r * 0.16);
+    ctx.fillRect(r * 0.06, -r * 0.11, r * 0.3, r * 0.16);
+    ctx.strokeRect(r * 0.06, -r * 0.11, r * 0.3, r * 0.16);
+    ctx.fillRect(-r * 0.06, -r * 0.07, r * 0.12, r * 0.05);
+    // White glint
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillRect(-r * 0.31, -r * 0.08, r * 0.08, r * 0.04);
+    ctx.fillRect(r * 0.11, -r * 0.08, r * 0.08, r * 0.04);
+  } else if (emotion === 'shocked') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, -r * 0.03, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(r * 0.18, -r * 0.03, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, -r * 0.03, r * 0.04, 0, Math.PI * 2);
+    ctx.arc(r * 0.18, -r * 0.03, r * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Smug / sweating / rage eyes
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, -r * 0.02, r * 0.065, 0, Math.PI * 2);
+    ctx.arc(r * 0.18, -r * 0.02, r * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expressive eyebrows
+    ctx.strokeStyle = '#1E1B18';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (emotion === 'rage') {
+      ctx.moveTo(-r * 0.32, -r * 0.18);
+      ctx.lineTo(-r * 0.08, -r * 0.08);
+      ctx.moveTo(r * 0.32, -r * 0.18);
+      ctx.lineTo(r * 0.08, -r * 0.08);
+    } else if (emotion === 'sweating') {
+      ctx.moveTo(-r * 0.3, -r * 0.12);
+      ctx.lineTo(-r * 0.1, -r * 0.18);
+      ctx.moveTo(r * 0.3, -r * 0.12);
+      ctx.lineTo(r * 0.1, -r * 0.18);
+    } else {
+      ctx.moveTo(-r * 0.3, -r * 0.14);
+      ctx.lineTo(-r * 0.08, -r * 0.16);
+      ctx.moveTo(r * 0.08, -r * 0.12);
+      ctx.lineTo(r * 0.3, -r * 0.2);
+    }
+    ctx.stroke();
+  }
+
+  // Mouth (animated with audio RMS envelope)
+  ctx.fillStyle = '#7F1D1D';
+  ctx.strokeStyle = '#1E1B18';
+  ctx.lineWidth = 2;
+  if (emotion === 'shocked' || emotion === 'rage') {
+    const mh = r * (0.1 + mouth * 0.14);
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.25, r * 0.16, mh, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (mouth > 0.12) {
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.23, r * 0.16, r * (0.05 + mouth * 0.11), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.16, r * 0.23);
+    ctx.quadraticCurveTo(0, emotion === 'sweating' ? r * 0.18 : r * 0.32, r * 0.18, r * 0.2);
+    ctx.stroke();
+  }
+
+  // Anime sweat drop for sweating/shocked
+  if (emotion === 'sweating' || emotion === 'shocked') {
+    const dropY = -r * 0.24 + ((timeSec * 22) % 10);
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.34, dropY - 10);
+    ctx.quadraticCurveTo(r * 0.44, dropY + 4, r * 0.34, dropY + 8);
+    ctx.quadraticCurveTo(r * 0.24, dropY + 4, r * 0.34, dropY - 10);
+    ctx.fill();
+  }
+
+  // Anime anger vein for rage
+  if (emotion === 'rage') {
+    ctx.strokeStyle = BLIND_WAR_THEME.royalCrimson;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.26, -r * 0.32);
+    ctx.lineTo(r * 0.34, -r * 0.24);
+    ctx.moveTo(r * 0.34, -r * 0.32);
+    ctx.lineTo(r * 0.26, -r * 0.24);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Nameplate pill underneath avatar
+  const tagW = r * 1.6;
+  const tagH = 24;
+  traceRoundedRect(ctx, -tagW / 2, r * 0.86, tagW, tagH, 12);
+  ctx.fillStyle = isSpeaking ? accent : '#0F172A';
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.fillStyle = isSpeaking ? '#090714' : accent;
+  ctx.font = `700 13px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isLeo ? 'LÉO' : 'SAM', 0, r * 0.86 + tagH / 2 + 0.5);
+
+  ctx.restore();
+}
