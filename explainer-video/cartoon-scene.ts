@@ -616,3 +616,114 @@ export function smoothReach(t: number, start: number, span: number): number {
   if (p > 0.75) return 1 - easeInOutCubic((p - 0.75) / 0.25);
   return 1;
 }
+
+/**
+ * Draws a jagged comic-book action burst ("BOOM!", "ZAP!", "BLOQUÉ!", "VICTOIRE!")
+ * with bold ink outline and bouncy pop-in scale.
+ */
+export function drawComicBurst(
+  ctx: RenderContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  fillColor: string,
+  progress: number,
+): void {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.01 || p >= 0.99) return;
+  const pop = p < 0.2 ? easeOutCubic(p / 0.2) * 1.12 : p > 0.8 ? 1 - (p - 0.8) / 0.2 : 1;
+  const spikes = 12;
+  const outerR = 64 * pop;
+  const innerR = 40 * pop;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.sin(p * Math.PI * 2) * 0.08);
+  ctx.fillStyle = fillColor;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+
+  ctx.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / spikes;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r * 0.72;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = INK;
+  ctx.font = `900 ${Math.round(22 * pop)}px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 2);
+  ctx.restore();
+}
+
+/**
+ * Draws a crisp 2D cartoon speech bubble next to Alex (left) or Maxime (right).
+ */
+export function drawCartoonSpeechBubble(
+  ctx: RenderContext2D,
+  x: number,
+  y: number,
+  text: string,
+  tailSide: 'left' | 'right',
+  progress: number,
+): void {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.02 || p >= 0.98) return;
+  const scale = p < 0.18 ? easeOutCubic(p / 0.18) : p > 0.85 ? 1 - (p - 0.85) / 0.15 : 1;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  const w = Math.max(190, text.length * 10.5 + 36);
+  const h = 50;
+  ctx.fillStyle = '#FFF9EE';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.5;
+  traceRoundedRect(ctx, -w / 2, -h / 2, w, h, 22);
+  ctx.fill();
+  ctx.stroke();
+
+  // Speech tail pointing toward speaker
+  const dir = tailSide === 'left' ? -1 : 1;
+  ctx.beginPath();
+  ctx.moveTo(dir * (w * 0.25), h / 2 - 2);
+  ctx.lineTo(dir * (w * 0.36), h / 2 + 18);
+  ctx.lineTo(dir * (w * 0.12), h / 2 - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = INK;
+  ctx.font = `800 16px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 1, w - 24);
+  ctx.restore();
+}
+
+/**
+ * Draws a player's expressive gesturing arm above the table while they speak
+ * (when they aren't actively reaching onto a board square).
+ */
+export function drawGesturingArm(
+  ctx: RenderContext2D,
+  shoulderX: number,
+  shoulderY: number,
+  side: 'left' | 'right',
+  isSpeaking: boolean,
+  timeSec: number,
+): void {
+  const dir = side === 'left' ? 1 : -1;
+  const gestureX = shoulderX + dir * (115 + (isSpeaking ? Math.sin(timeSec * 6.5) * 18 : 0));
+  const gestureY = shoulderY + 38 + (isSpeaking ? Math.cos(timeSec * 8.2) * 16 : Math.sin(timeSec * 1.8) * 4);
+  drawConnectedCartoonArm(ctx, shoulderX, shoulderY, gestureX, gestureY, side, 1);
+}

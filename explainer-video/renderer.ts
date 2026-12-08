@@ -2,8 +2,11 @@ import { computeCameraTransform } from './camera';
 import {
   drawCartoonPlayerBadge,
   drawCartoonRoomBackground,
+  drawCartoonSpeechBubble,
   drawCartoonWoodenTable,
+  drawComicBurst,
   drawConnectedCartoonArm,
+  drawGesturingArm,
   drawSeatedCartoonPlayer,
 } from './cartoon-scene';
 import {
@@ -816,8 +819,57 @@ export function renderFrame(
   // 3. Wooden game table in perspective in front of both players
   drawCartoonWoodenTable(ctx, layout.width, layout.height, layout.tableTopY);
 
-  // 4. 9x9 Blind War board resting ON the table + animated pieces + connected cartoon arms
+  // 4. Lively gesturing arms resting/moving above the table
+  drawGesturingArm(
+    ctx,
+    layout.alexSeat.shoulderX,
+    layout.alexSeat.shoulderY,
+    'left',
+    alexSpeaking,
+    timeSec,
+  );
+  drawGesturingArm(
+    ctx,
+    layout.maximeSeat.shoulderX,
+    layout.maximeSeat.shoulderY,
+    'right',
+    maximeSpeaking,
+    timeSec,
+  );
+
+  // 5. 9x9 Blind War board resting ON the table + animated pieces + connected cartoon arms
   renderActionBoard(ctx, layout, active);
+
+  // 6. Chapter-synced comic-book action bursts & speech bubbles
+  const t = active.localProgress;
+  const kind = active.beat.boardActions[0]?.kind ?? 'setup-9x9';
+  const boardCenterX = layout.boardRect.x + layout.boardRect.size / 2;
+  const boardCenterY = layout.boardRect.y + layout.boardRect.size / 2;
+
+  if (kind === 'reveal-and-sniper') {
+    drawCartoonSpeechBubble(ctx, layout.maximeSeat.x - 120, layout.maximeSeat.y - 165, 'Révélation en E4 !', 'right', seg(t, 0.05, 0.45));
+    drawComicBurst(ctx, boardCenterX, boardCenterY - 40, 'CLIC !', '#F3CF7A', seg(t, 0.28, 0.35));
+  } else if (kind === 'builder-and-phantom') {
+    drawCartoonSpeechBubble(ctx, layout.alexSeat.x + 120, layout.alexSeat.y - 165, 'Je pose un mur !', 'left', seg(t, 0.05, 0.4));
+    drawComicBurst(ctx, boardCenterX - 60, boardCenterY - 10, 'BAM !', '#E8A85A', seg(t, 0.14, 0.3));
+    drawComicBurst(ctx, boardCenterX - 50, boardCenterY + 55, 'ZAP !', '#F5B841', seg(t, 0.72, 0.25));
+  } else if (kind === 'bombardier-and-traps') {
+    drawComicBurst(ctx, boardCenterX + 100, boardCenterY - 60, 'BOOM !', '#FF6B5B', seg(t, 0.24, 0.38));
+  } else if (kind === 'gardien-and-saboteur') {
+    drawComicBurst(ctx, boardCenterX - 70, boardCenterY + 35, 'BLOQUÉ !', '#52C4F7', seg(t, 0.3, 0.34));
+    drawComicBurst(ctx, boardCenterX + 60, boardCenterY, 'SABOTÉ !', '#B794F4', seg(t, 0.58, 0.32));
+  } else if (kind === 'bodybuilder-and-illusion') {
+    drawComicBurst(ctx, boardCenterX, boardCenterY - 70, 'WHOOSH !', '#F3CF7A', seg(t, 0.18, 0.32));
+    drawCartoonSpeechBubble(ctx, layout.maximeSeat.x - 120, layout.maximeSeat.y - 165, 'Imitation !', 'right', seg(t, 0.54, 0.42));
+  } else if (kind === 'provocateur-and-resurrect') {
+    drawComicBurst(ctx, boardCenterX - 80, boardCenterY + 75, 'POOF !', '#68D391', seg(t, 0.74, 0.24));
+  } else if (kind === 'ultimates-track') {
+    drawComicBurst(ctx, boardCenterX - 130, boardCenterY + 30, 'MAISON !', '#F3CF7A', seg(t, 0.26, 0.32));
+    drawComicBurst(ctx, boardCenterX + 110, boardCenterY + 60, 'SCHWING !', '#A6D8FF', seg(t, 0.62, 0.32));
+  } else if (kind === 'final-capture') {
+    drawCartoonSpeechBubble(ctx, layout.alexSeat.x + 120, layout.alexSeat.y - 165, 'Échec total !', 'left', seg(t, 0.52, 0.44));
+    drawComicBurst(ctx, boardCenterX, boardCenterY - 80, 'VICTOIRE !', '#F3CF7A', seg(t, 0.58, 0.38));
+  }
 
   ctx.restore();
 
