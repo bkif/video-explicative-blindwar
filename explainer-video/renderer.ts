@@ -1,5 +1,11 @@
 import { computeCameraTransform } from './camera';
-import { drawHumanPresenter } from './presenters';
+import {
+  drawCartoonPlayerBadge,
+  drawCartoonRoomBackground,
+  drawCartoonWoodenTable,
+  drawConnectedCartoonArm,
+  drawSeatedCartoonPlayer,
+} from './cartoon-scene';
 import {
   BoardRect,
   TabletopPiece,
@@ -11,7 +17,6 @@ import {
   drawPhysicalTrapToken,
   drawPhysicalWallToken,
   drawPieceStatusTokens,
-  drawPlayerHand,
   drawProvocateurTether,
   drawRevealScan3x3,
   drawShurikenThrow,
@@ -36,7 +41,6 @@ import {
   FONT_MONO,
   RenderContext2D,
   TABLETOP_THEME,
-  drawTabletopEnvironment,
   drawTextWithShadow,
   getDimensions,
   traceRoundedRect,
@@ -50,9 +54,10 @@ interface LayoutZones {
   readonly width: number;
   readonly height: number;
   readonly isVertical: boolean;
+  readonly tableTopY: number;
   readonly boardRect: BoardRect;
-  readonly alexPos: { cx: number; cy: number; scale: number };
-  readonly maximePos: { cx: number; cy: number; scale: number };
+  readonly alexSeat: { x: number; y: number; scale: number; shoulderX: number; shoulderY: number };
+  readonly maximeSeat: { x: number; y: number; scale: number; shoulderX: number; shoulderY: number };
 }
 
 function computeLayout(aspectRatio: AspectMode): LayoutZones {
@@ -64,9 +69,10 @@ function computeLayout(aspectRatio: AspectMode): LayoutZones {
       width,
       height,
       isVertical: false,
-      boardRect: { x: 580, y: 110, size: 760 },
-      alexPos: { cx: 250, cy: 620, scale: 1.25 },
-      maximePos: { cx: 1670, cy: 620, scale: 1.25 },
+      tableTopY: 430,
+      boardRect: { x: 640, y: 260, size: 640 },
+      alexSeat: { x: 290, y: 420, scale: 1.38, shoulderX: 350, shoulderY: 500 },
+      maximeSeat: { x: 1630, y: 420, scale: 1.38, shoulderX: 1570, shoulderY: 500 },
     };
   }
 
@@ -74,9 +80,10 @@ function computeLayout(aspectRatio: AspectMode): LayoutZones {
     width,
     height,
     isVertical: true,
-    boardRect: { x: 115, y: 455, size: 850 },
-    alexPos: { cx: 225, cy: 255, scale: 1.0 },
-    maximePos: { cx: 855, cy: 255, scale: 1.0 },
+    tableTopY: 640,
+    boardRect: { x: 140, y: 660, size: 800 },
+    alexSeat: { x: 250, y: 470, scale: 1.15, shoulderX: 300, shoulderY: 540 },
+    maximeSeat: { x: 830, y: 470, scale: 1.15, shoulderX: 780, shoulderY: 540 },
   };
 }
 
@@ -162,7 +169,15 @@ function renderActionBoard(
       { lift: Math.sin(placeT * Math.PI) },
     );
     if (placeT > 0.02 && placeT < 0.96) {
-      drawPlayerHand(ctx, placePos.cx, placePos.cy + 16, 'near', 0.85, Math.sin(placeT * Math.PI));
+      drawConnectedCartoonArm(
+        ctx,
+        layout.alexSeat.shoulderX,
+        layout.alexSeat.shoulderY,
+        placePos.cx,
+        placePos.cy,
+        'left',
+        Math.sin(placeT * Math.PI),
+      );
     }
     return;
   }
@@ -224,7 +239,15 @@ function renderActionBoard(
       { lift: Math.sin(flashT * Math.PI) * 0.7 },
     );
     if (flashT > 0.02 && flashT < 0.96) {
-      drawPlayerHand(ctx, flashPos.cx, flashPos.cy + 14, 'near', 0.8, Math.sin(flashT * Math.PI));
+      drawConnectedCartoonArm(
+        ctx,
+        layout.alexSeat.shoulderX,
+        layout.alexSeat.shoulderY,
+        flashPos.cx,
+        flashPos.cy,
+        'left',
+        Math.sin(flashT * Math.PI),
+      );
     }
 
     const farPos = boardSquareCenter(boardRect, 5, 2);
@@ -239,7 +262,15 @@ function renderActionBoard(
 
     if (t > 0.48) {
       const reach = Math.sin(seg(t, 0.48, 0.48) * Math.PI);
-      drawPlayerHand(ctx, farPos.cx, lerp(boardRect.y - 90, farPos.cy - 18, reach), 'far', 0.3, reach);
+      drawConnectedCartoonArm(
+        ctx,
+        layout.maximeSeat.shoulderX,
+        layout.maximeSeat.shoulderY,
+        farPos.cx,
+        farPos.cy,
+        'right',
+        reach,
+      );
       drawAnnouncementBadge(
         ctx,
         farPos.cx,
@@ -636,7 +667,15 @@ function renderActionBoard(
       { lift: Math.sin(capT * Math.PI) },
     );
     if (capT > 0.02 && capT < 0.95) {
-      drawPlayerHand(ctx, winPos.cx, winPos.cy + 14, 'near', 0.9, Math.sin(capT * Math.PI));
+      drawConnectedCartoonArm(
+        ctx,
+        layout.alexSeat.shoulderX,
+        layout.alexSeat.shoulderY,
+        winPos.cx,
+        winPos.cy,
+        'left',
+        Math.sin(capT * Math.PI),
+      );
     }
     if (t > 0.65) {
       drawAnnouncementBadge(
@@ -736,42 +775,69 @@ export function renderFrame(
   ctx.save();
   ctx.clearRect(0, 0, layout.width, layout.height);
 
-  // Full-bleed camera-transformed tabletop world
+  // Full-bleed camera-transformed 2D cartoon room world
+  const alexSpeaking = active.beat.speaker === 'alex';
+  const maximeSpeaking = active.beat.speaker === 'maxime';
+  const alexReaction = active.alexExpression === 'surprised' ? '!' : null;
+  const maximeReaction = active.maximeExpression === 'surprised' ? '!' : null;
+
   ctx.save();
   ctx.translate(cam.offsetX, cam.offsetY);
   ctx.scale(cam.scale, cam.scale);
-  drawTabletopEnvironment(ctx, layout.width, layout.height, layout.isVertical, timeSec);
-  renderActionBoard(ctx, layout, active);
-  ctx.restore();
 
-  // Two realistic face-to-face players (Alex & Maxime) with lip-sync
-  const alexSpeaking = active.beat.speaker === 'alex';
-  const maximeSpeaking = active.beat.speaker === 'maxime';
-  const scaleMod = active.beat.camera.mode === 'macro-board' ? 0.84 : 1.0;
+  // 1. Cozy 2D cartoon room background (walls, art, bookshelf, pendant lamp)
+  drawCartoonRoomBackground(ctx, layout.width, layout.height, timeSec);
 
-  drawHumanPresenter(ctx, {
-    cx: layout.alexPos.cx,
-    cy: layout.alexPos.cy,
-    scale: layout.alexPos.scale * scaleMod,
-    presenter: 'alex',
+  // 2. Alex (left) and Maxime (right) physically seated behind the wooden table
+  drawSeatedCartoonPlayer(ctx, {
+    x: layout.alexSeat.x,
+    y: layout.alexSeat.y,
+    scale: layout.alexSeat.scale,
+    side: 'left',
     expression: active.alexExpression,
     mouthOpen: active.alexMouth,
     isSpeaking: alexSpeaking,
-    lookAt: active.beat.camera.mode === 'two-shot' ? 'camera' : 'board',
     timeSec,
+    reactionIcon: alexReaction,
   });
 
-  drawHumanPresenter(ctx, {
-    cx: layout.maximePos.cx,
-    cy: layout.maximePos.cy,
-    scale: layout.maximePos.scale * scaleMod,
-    presenter: 'maxime',
+  drawSeatedCartoonPlayer(ctx, {
+    x: layout.maximeSeat.x,
+    y: layout.maximeSeat.y,
+    scale: layout.maximeSeat.scale,
+    side: 'right',
     expression: active.maximeExpression,
     mouthOpen: active.maximeMouth,
     isSpeaking: maximeSpeaking,
-    lookAt: active.beat.camera.mode === 'two-shot' ? 'camera' : 'board',
     timeSec,
+    reactionIcon: maximeReaction,
   });
+
+  // 3. Wooden game table in perspective in front of both players
+  drawCartoonWoodenTable(ctx, layout.width, layout.height, layout.tableTopY);
+
+  // 4. 9x9 Blind War board resting ON the table + animated pieces + connected cartoon arms
+  renderActionBoard(ctx, layout, active);
+
+  ctx.restore();
+
+  // Clean speaker badges at bottom corners
+  drawCartoonPlayerBadge(
+    ctx,
+    layout.isVertical ? 120 : 140,
+    layout.height - (layout.isVertical ? 260 : 54),
+    'ALEX',
+    '#F3CF7A',
+    alexSpeaking,
+  );
+  drawCartoonPlayerBadge(
+    ctx,
+    layout.width - (layout.isVertical ? 120 : 140),
+    layout.height - (layout.isVertical ? 260 : 54),
+    'MAXIME',
+    '#52C4F7',
+    maximeSpeaking,
+  );
 
   // Discreet chapter indicator at top
   drawChapterBadge(ctx, layout.width, active.beat.chapter);
