@@ -36,12 +36,20 @@ export function easeOutBack(t: number): number {
 export type BlindWarRole =
   | 'Révélateur'
   | 'Builder'
-  | 'Phantom'
   | 'Bombardier'
+  | 'Résurrecteur'
+  | 'Dummy'
+  | 'Assassin'
+  | 'Sniper'
+  | 'Phantom'
   | 'Gardien'
+  | 'Piégeur'
+  | 'Illusionniste'
+  | 'Saboteur'
   | 'Bodybuilder'
+  | 'Escanor'
   | 'Provocateur'
-  | 'Dummy';
+  | 'Flash';
 
 export interface TabletopPiece {
   readonly id: string;
@@ -51,6 +59,8 @@ export interface TabletopPiece {
   readonly role: BlindWarRole;
   readonly isMasked: boolean;
   readonly hasShield?: boolean;
+  readonly isStunned?: boolean;
+  readonly isSabotaged?: boolean;
 }
 
 export interface HandGesture {
@@ -172,12 +182,20 @@ export function drawTabletopBoard9x9(
 const ROLE_SHORT_CODES: Readonly<Record<BlindWarRole, string>> = {
   Révélateur: 'REV',
   Builder: 'BLD',
-  Phantom: 'PHT',
   Bombardier: 'BMB',
-  Gardien: 'GRD',
-  Bodybuilder: 'BDY',
-  Provocateur: 'PRV',
+  Résurrecteur: 'RES',
   Dummy: 'DMY',
+  Assassin: 'ASN',
+  Sniper: 'SNP',
+  Phantom: 'PHT',
+  Gardien: 'GRD',
+  Piégeur: 'PIE',
+  Illusionniste: 'ILL',
+  Saboteur: 'SAB',
+  Bodybuilder: 'BDY',
+  Escanor: 'ESC',
+  Provocateur: 'PRV',
+  Flash: 'FLS',
 };
 
 function drawRoleEmblem(
@@ -278,6 +296,88 @@ function drawRoleEmblem(
       ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      break;
+    case 'Résurrecteur':
+      // Ankh / revival cross
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.22, r * 0.16, 0, Math.PI * 2);
+      ctx.moveTo(0, -r * 0.06);
+      ctx.lineTo(0, r * 0.42);
+      ctx.moveTo(-r * 0.28, r * 0.1);
+      ctx.lineTo(r * 0.28, r * 0.1);
+      ctx.stroke();
+      break;
+    case 'Assassin':
+      // Crossed twin daggers / shuriken star
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.44);
+      ctx.lineTo(r * 0.14, -r * 0.14);
+      ctx.lineTo(r * 0.44, 0);
+      ctx.lineTo(r * 0.14, r * 0.14);
+      ctx.lineTo(0, r * 0.44);
+      ctx.lineTo(-r * 0.14, r * 0.14);
+      ctx.lineTo(-r * 0.44, 0);
+      ctx.lineTo(-r * 0.14, -r * 0.14);
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    case 'Sniper':
+      // Precision scope reticle
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.moveTo(0, -r * 0.46);
+      ctx.lineTo(0, r * 0.46);
+      ctx.moveTo(-r * 0.46, 0);
+      ctx.lineTo(r * 0.46, 0);
+      ctx.stroke();
+      break;
+    case 'Piégeur':
+      // Bear-trap jaws
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.24, -r * 0.14);
+      ctx.lineTo(0, r * 0.14);
+      ctx.lineTo(r * 0.24, -r * 0.14);
+      ctx.stroke();
+      break;
+    case 'Illusionniste':
+      // Twin overlapping masks
+      ctx.beginPath();
+      ctx.arc(-r * 0.14, 0, r * 0.26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(r * 0.14, 0, r * 0.26, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'Saboteur':
+      // Slashed gear / jammed bolt
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.4, r * 0.4);
+      ctx.lineTo(r * 0.4, -r * 0.4);
+      ctx.stroke();
+      break;
+    case 'Escanor':
+      // Twin sun-axe arcs
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.42, -r * 0.28);
+      ctx.lineTo(r * 0.42, -r * 0.28);
+      ctx.moveTo(-r * 0.32, r * 0.32);
+      ctx.lineTo(r * 0.32, r * 0.32);
+      ctx.stroke();
+      break;
+    case 'Flash':
+      // Lightning bolt
+      ctx.beginPath();
+      ctx.moveTo(r * 0.1, -r * 0.44);
+      ctx.lineTo(-r * 0.22, r * 0.02);
+      ctx.lineTo(r * 0.04, r * 0.02);
+      ctx.lineTo(-r * 0.12, r * 0.44);
+      ctx.lineTo(r * 0.26, -r * 0.06);
+      ctx.lineTo(0, -r * 0.06);
+      ctx.closePath();
+      ctx.stroke();
       break;
   }
 
@@ -481,65 +581,64 @@ export function drawPlayerHand(
 ): void {
   if (alpha <= 0.01) return;
   const isNear = player === 'near';
+  const ink = '#1A1310';
+  const sleeveColor = isNear ? '#C85A32' : '#2D5E82';
+  const cuffColor = isNear ? '#963D1E' : '#1E425E';
+  const skinBase = isNear ? '#F7C9A6' : '#EAB48E';
 
   ctx.save();
   ctx.globalAlpha *= clamp(alpha, 0, 1);
   ctx.translate(targetX, targetY);
-  if (!isNear) {
-    ctx.rotate(Math.PI);
-  }
+  // Alex reaches in from bottom-left; Maxime reaches in from top-right
+  ctx.rotate(isNear ? -0.35 : Math.PI - 0.35);
 
-  // Soft overhead lamp shadow cast onto the board
-  ctx.fillStyle = 'rgba(10, 5, 2, 0.34)';
+  // Soft cast shadow on the board
+  ctx.fillStyle = 'rgba(10, 5, 2, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(16, 62, 42, 68, 0.14, 0, Math.PI * 2);
+  ctx.ellipse(10, 48, 34, 72, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Forearm sleeve cuff
-  ctx.fillStyle = isNear ? '#2B3A4A' : '#3E2B2F';
-  traceRoundedRect(ctx, -34, 110, 68, 130, 18);
+  // Connected cartoon forearm sleeve extending off the edge of the board
+  ctx.fillStyle = sleeveColor;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3.5;
+  traceRoundedRect(ctx, -30, 82, 60, 260, 20);
   ctx.fill();
+  ctx.stroke();
 
-  // Palm & wrist
-  const skinBase = isNear ? '#E8BE9E' : '#D9A785';
-  const skinShade = isNear ? '#C99773' : '#B58261';
-  const palmGrad = ctx.createLinearGradient(-34, 24, 34, 115);
-  palmGrad.addColorStop(0, skinBase);
-  palmGrad.addColorStop(1, skinShade);
-  ctx.fillStyle = palmGrad;
-  ctx.strokeStyle = 'rgba(60, 34, 20, 0.45)';
-  ctx.lineWidth = 1.8;
+  // Ribbed hoodie/jacket cuff
+  ctx.fillStyle = cuffColor;
+  traceRoundedRect(ctx, -32, 74, 64, 22, 8);
+  ctx.fill();
+  ctx.stroke();
 
+  // Clean, solid cartoon hand (single unified silhouette + thumb)
+  const squeeze = lerp(1, 0.86, clamp(pinch, 0, 1));
+  ctx.fillStyle = skinBase;
   ctx.beginPath();
-  ctx.moveTo(-28, 118);
-  ctx.quadraticCurveTo(-36, 72, -30, 38);
-  ctx.quadraticCurveTo(-8, 22, 26, 36);
-  ctx.quadraticCurveTo(36, 72, 28, 118);
+  ctx.moveTo(-22, 74);
+  ctx.quadraticCurveTo(-28 * squeeze, 42, -20 * squeeze, 18);
+  ctx.quadraticCurveTo(-12, 2, 0, 2);
+  ctx.quadraticCurveTo(14, 2, 22 * squeeze, 18);
+  ctx.quadraticCurveTo(28 * squeeze, 42, 22, 74);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Thumb & index finger pinching/guiding the piece
-  const gap = lerp(16, 7, clamp(pinch, 0, 1));
-  ctx.fillStyle = skinBase;
-
-  // Thumb (left)
+  // Thumb tucked naturally on the left side
   ctx.beginPath();
-  ctx.ellipse(-gap - 4, 18, 10, 24, 0.32, 0, Math.PI * 2);
+  ctx.ellipse(-22 * squeeze, 44, 11, 18, 0.45, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Index finger (right)
+  // Simple cartoon finger creases
+  ctx.strokeStyle = 'rgba(26, 19, 16, 0.55)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.ellipse(gap, 10, 9.5, 28, -0.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Middle finger curled slightly behind
-  ctx.fillStyle = skinShade;
-  ctx.beginPath();
-  ctx.ellipse(gap + 15, 28, 9, 22, -0.12, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(-6, 8);
+  ctx.lineTo(-6, 26);
+  ctx.moveTo(6, 8);
+  ctx.lineTo(6, 26);
   ctx.stroke();
 
   ctx.restore();
@@ -807,4 +906,231 @@ export function drawTitleStamp(
     shadowColor: 'rgba(0,0,0,0.85)',
     shadowBlur: 10,
   });
+}
+
+/**
+ * Draws a small illustrated round trap token (Piégeur) visible to both players on the board.
+ */
+export function drawPhysicalTrapToken(
+  ctx: RenderContext2D,
+  cx: number,
+  cy: number,
+  cellSize: number,
+  progress = 1,
+): void {
+  const p = easeOutBack(clamp(progress, 0, 1));
+  const r = cellSize * 0.28 * p;
+  if (r <= 1) return;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Soft shadow on board
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.arc(2, 3, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Illustrated brass-and-crimson round disc
+  const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+  grad.addColorStop(0, '#E8704A');
+  grad.addColorStop(0.7, '#99281A');
+  grad.addColorStop(1, '#4A120A');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = TABLETOP_THEME.goldBright;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Inner trap jaws emblem
+  ctx.strokeStyle = '#FFF3D6';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.42, -r * 0.18);
+  ctx.lineTo(0, r * 0.22);
+  ctx.lineTo(r * 0.42, -r * 0.18);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draws a crisp precision Sniper sightline across the board from shooter to revealed target.
+ */
+export function drawSniperSightline(
+  ctx: RenderContext2D,
+  rect: BoardRect,
+  fromCol: number,
+  fromRow: number,
+  toCol: number,
+  toRow: number,
+  progress: number,
+): void {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.01) return;
+  const start = boardSquareCenter(rect, fromCol, fromRow);
+  const end = boardSquareCenter(rect, toCol, toRow);
+  const curX = lerp(start.cx, end.cx, easeOutCubic(p));
+  const curY = lerp(start.cy, end.cy, easeOutCubic(p));
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(232, 82, 68, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.moveTo(start.cx, start.cy);
+  ctx.lineTo(curX, curY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Target reticle at destination
+  if (p > 0.45) {
+    const r = start.cellSize * 0.42;
+    ctx.strokeStyle = '#FF6B5B';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(end.cx, end.cy, r, 0, Math.PI * 2);
+    ctx.moveTo(end.cx - r * 1.25, end.cy);
+    ctx.lineTo(end.cx + r * 1.25, end.cy);
+    ctx.moveTo(end.cx, end.cy - r * 1.25);
+    ctx.lineTo(end.cx, end.cy + r * 1.25);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the Assassin's spinning Shuriken Ultimate flying across the board.
+ */
+export function drawShurikenThrow(
+  ctx: RenderContext2D,
+  rect: BoardRect,
+  fromCol: number,
+  fromRow: number,
+  toCol: number,
+  toRow: number,
+  progress: number,
+): void {
+  const p = clamp(progress, 0, 1);
+  if (p <= 0.01) return;
+  const start = boardSquareCenter(rect, fromCol, fromRow);
+  const end = boardSquareCenter(rect, toCol, toRow);
+  const x = lerp(start.cx, end.cx, easeOutCubic(p));
+  const y = lerp(start.cy, end.cy, easeOutCubic(p));
+  const r = start.cellSize * 0.28;
+
+  ctx.save();
+  // Motion trail
+  ctx.strokeStyle = 'rgba(180, 224, 255, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(lerp(start.cx, x, 0.45), lerp(start.cy, y, 0.45));
+  ctx.lineTo(x, y);
+  ctx.stroke();
+
+  // Spinning 4-point steel shuriken
+  ctx.translate(x, y);
+  ctx.rotate(p * Math.PI * 6);
+  ctx.fillStyle = '#D8E8F5';
+  ctx.strokeStyle = '#1C2430';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.lineTo(Math.cos(a + Math.PI / 4) * (r * 0.34), Math.sin(a + Math.PI / 4) * (r * 0.34));
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws a small physical status ring/chip on a stunned or sabotaged piece.
+ */
+export function drawPieceStatusTokens(
+  ctx: RenderContext2D,
+  cx: number,
+  cy: number,
+  cellSize: number,
+  opts: { readonly isStunned?: boolean; readonly isSabotaged?: boolean },
+): void {
+  const r = cellSize * 0.42;
+  ctx.save();
+  if (opts.isStunned) {
+    ctx.strokeStyle = '#F5B841';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (opts.isSabotaged) {
+    const bx = cx + r * 0.68;
+    const by = cy - r * 0.68;
+    ctx.fillStyle = '#7E3AF2';
+    ctx.beginPath();
+    ctx.arc(bx, by, cellSize * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx - 5, by - 5);
+    ctx.lineTo(bx + 5, by + 5);
+    ctx.moveTo(bx + 5, by - 5);
+    ctx.lineTo(bx - 5, by + 5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws a physical wooden/brass collective Ultimate Capture Track sitting on the table
+ * (5 captures for 1st Ultimate, then 6, 7, 8...).
+ */
+export function drawUltimateCaptureTrack(
+  ctx: RenderContext2D,
+  x: number,
+  y: number,
+  width: number,
+  captures: number,
+  threshold: number,
+  label: string,
+): void {
+  const h = 68;
+  ctx.save();
+  ctx.fillStyle = 'rgba(18, 12, 9, 0.88)';
+  traceRoundedRect(ctx, x, y, width, h, 12);
+  ctx.fill();
+  ctx.strokeStyle = captures >= threshold ? TABLETOP_THEME.goldBright : 'rgba(216, 179, 106, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  drawTextWithShadow(ctx, label, x + width / 2, y + 20, {
+    font: `700 13px ${FONT_MONO}`,
+    color: captures >= threshold ? TABLETOP_THEME.goldBright : TABLETOP_THEME.textSoft,
+    shadowBlur: 4,
+  });
+
+  const dotCount = Math.max(5, threshold);
+  const spacing = Math.min(34, (width - 36) / dotCount);
+  const startX = x + width / 2 - ((dotCount - 1) * spacing) / 2;
+  const dotY = y + 46;
+
+  for (let i = 0; i < dotCount; i++) {
+    const filled = i < captures;
+    ctx.beginPath();
+    ctx.arc(startX + i * spacing, dotY, 9, 0, Math.PI * 2);
+    ctx.fillStyle = filled ? TABLETOP_THEME.goldBright : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = filled ? '#FFF2C6' : 'rgba(216, 179, 106, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.restore();
 }

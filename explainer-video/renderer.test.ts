@@ -11,7 +11,6 @@ import { clamp, easeInOutCubic, easeOutCubic } from './primitives';
 import { renderFrame } from './renderer';
 import {
   ACTION_BEATS,
-  MAX_TRAILER_SECONDS,
   VIDEO_FPS,
   buildDefaultActionTimeline,
   getBeatAtFrame,
@@ -25,24 +24,22 @@ import {
 } from './subtitles';
 import { RenderContext2D, getDimensions } from './theme';
 
-describe('BLIND WAR <=20s high-action promo storyboard & timing budget', () => {
-  it('enforces durationSec <= 20.0s even when input voice clips exceed 20s', () => {
-    const oversized: Record<string, number> = {};
-    for (const b of ACTION_BEATS) oversized[b.id] = 6.0; // 30s raw
-    const timeline = resolveActionTimeline(oversized, { fps: VIDEO_FPS });
+describe('BLIND WAR real-life tabletop explainer storyboard & timing', () => {
+  it('resolves all 12 coherent explainer beats naturally without a 20s cap', () => {
+    const timeline = buildDefaultActionTimeline(VIDEO_FPS);
 
-    expect(timeline.beats).toHaveLength(5);
-    expect(timeline.durationSec).toBeLessThanOrEqual(MAX_TRAILER_SECONDS);
-    expect(timeline.totalFrames).toBeLessThanOrEqual(MAX_TRAILER_SECONDS * VIDEO_FPS);
+    expect(timeline.beats).toHaveLength(12);
+    expect(timeline.durationSec).toBeGreaterThan(60);
+    expect(timeline.totalFrames).toBe(Math.round(timeline.durationSec * VIDEO_FPS));
   });
 
-  it('computes finite whip-pan camera transforms', () => {
+  it('computes finite tabletop camera transforms', () => {
     const board = { x: 580, y: 115, size: 760 };
     const cam = computeCameraTransform(
       1920,
       1080,
       board,
-      { mode: 'macro-board', focusCell: [4, 3], zoom: 1.16, whipPan: true, impactShake: 8 },
+      { mode: 'macro-board', focusCell: [4, 3], zoom: 1.14, whipPan: false, impactShake: 5 },
       3,
       4.5,
     );
@@ -53,13 +50,12 @@ describe('BLIND WAR <=20s high-action promo storyboard & timing budget', () => {
 
   it('generates speaker-tagged SRT content and active cues', () => {
     expect(formatSrtTimestamp(0)).toBe('00:00:00,000');
-    expect(formatSrtTimestamp(18.5)).toBe('00:00:18,500');
+    expect(formatSrtTimestamp(65.5)).toBe('00:01:05,500');
 
-    const cues = splitTurnIntoCues(ACTION_BEATS[0]!.text, 'alex', 0, 3.2);
+    const cues = splitTurnIntoCues(ACTION_BEATS[0]!.text, 'alex', 0, 11.5);
     expect(cues.length).toBeGreaterThanOrEqual(1);
 
     const timeline = buildDefaultActionTimeline();
-    expect(timeline.durationSec).toBeLessThanOrEqual(MAX_TRAILER_SECONDS);
     const srt = generateSrtContent(timeline);
     expect(srt).toContain('[ALEX]');
     expect(srt).toContain('[MAXIME]');
@@ -78,13 +74,13 @@ describe('BLIND WAR <=20s high-action promo storyboard & timing budget', () => {
     expect(easeInOutCubic(1)).toBe(1);
 
     const timeline = buildDefaultActionTimeline();
-    expect(getBeatAtFrame(-50, timeline).beat.id).toBe('01-alex');
-    expect(getBeatAtFrame(timeline.totalFrames + 500, timeline).beat.id).toBe('05-alex');
+    expect(getBeatAtFrame(-50, timeline).beat.id).toBe('01-setup');
+    expect(getBeatAtFrame(timeline.totalFrames + 500, timeline).beat.id).toBe('12-outro');
   });
 });
 
-describe('BLIND WAR 20s action Foley SFX & voice ducking', () => {
-  it('ducks percussion cleanly during dialogue windows', () => {
+describe('BLIND WAR tabletop Foley SFX & voice ducking', () => {
+  it('ducks background cleanly during dialogue windows', () => {
     const windows = [{ startSec: 1.0, endSec: 2.5 }];
     expect(computeVoiceDuckGain(0.2, windows)).toBe(1);
     expect(computeVoiceDuckGain(1.75, windows)).toBeLessThan(0.25);
@@ -92,10 +88,9 @@ describe('BLIND WAR 20s action Foley SFX & voice ducking', () => {
   });
 
   it('synthesizes finite stereo PCM samples and valid RIFF WAV header', () => {
-    const shortTimeline = resolveActionTimeline(
-      { '01-alex': 0.8, '02-maxime': 0.8, '03-alex': 0.8, '04-maxime': 0.8, '05-alex': 0.8 },
-      { fps: 10 },
-    );
+    const shortDurations: Record<string, number> = {};
+    for (const b of ACTION_BEATS) shortDurations[b.id] = 0.5;
+    const shortTimeline = resolveActionTimeline(shortDurations, { fps: 10 });
     const { left, right } = synthesizeActionScoreAndFoley(shortTimeline);
     const expectedSamples = Math.round(shortTimeline.durationSec * AUDIO_SAMPLE_RATE);
 
@@ -110,8 +105,8 @@ describe('BLIND WAR 20s action Foley SFX & voice ducking', () => {
   });
 });
 
-describe('BLIND WAR deterministic 20s full-bleed renderer', () => {
-  it('renders identical bytes for identical frame indices in 16:9 and 9:16', () => {
+describe('BLIND WAR deterministic full-bleed tabletop renderer', () => {
+  it('renders identical bytes across all 12 scenes in 16:9 and 9:16', () => {
     const timeline = buildDefaultActionTimeline();
     for (const aspect of ['16:9', '9:16'] as const) {
       const { width, height } = getDimensions(aspect);
@@ -120,11 +115,12 @@ describe('BLIND WAR deterministic 20s full-bleed renderer', () => {
       const ctxA = canvasA.getContext('2d') as unknown as RenderContext2D;
       const ctxB = canvasB.getContext('2d') as unknown as RenderContext2D;
 
-      const sampleFrame = timeline.beats[2]!.startFrame + 20;
-      renderFrame(ctxA, sampleFrame, timeline, aspect, { showSubtitles: true });
-      renderFrame(ctxB, sampleFrame, timeline, aspect, { showSubtitles: true });
-
-      expect(Buffer.compare(canvasA.data(), canvasB.data())).toBe(0);
+      for (const beat of timeline.beats) {
+        const sampleFrame = beat.startFrame + Math.floor(beat.durationFrames * 0.5);
+        renderFrame(ctxA, sampleFrame, timeline, aspect, { showSubtitles: true });
+        renderFrame(ctxB, sampleFrame, timeline, aspect, { showSubtitles: true });
+        expect(Buffer.compare(canvasA.data(), canvasB.data())).toBe(0);
+      }
     }
   });
 });

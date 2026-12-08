@@ -5,7 +5,6 @@ import type { PresenterId } from './presenters';
 import {
   ACTION_BEATS,
   ActionBeat,
-  MAX_TRAILER_SECONDS,
   ResolvedTimeline,
   VIDEO_FPS,
   resolveActionTimeline,
@@ -301,27 +300,49 @@ export function synthesizeActionScoreAndFoley(timeline: ResolvedTimeline): {
     const s = beat.startFrame / timeline.fps;
     const d = beat.durationFrames / timeline.fps;
     switch (beat.sfxCue) {
-      case 'whip-slam':
-        addWhipWhoosh(foleyLeft, foleyRight, s, 0.26);
-        addWoodSlam(foleyLeft, foleyRight, s + 0.22, 0.36);
+      case 'piece-place':
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.56, 0.28);
         break;
       case 'mask-snap':
-        addWhipWhoosh(foleyLeft, foleyRight, s, 0.2);
-        addWoodSlam(foleyLeft, foleyRight, s + d * 0.4, 0.3);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.48, 0.24);
         break;
-      case 'combo-1':
-        addWhipWhoosh(foleyLeft, foleyRight, s, 0.22);
-        addWoodSlam(foleyLeft, foleyRight, s + d * 0.35, 0.34);
-        addXBlast(foleyLeft, foleyRight, s + d * 0.72, 0.36);
+      case 'announce-tap':
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.22, 0.24);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.55, 0.22);
         break;
-      case 'combo-2':
-        addWhipWhoosh(foleyLeft, foleyRight, s, 0.22);
-        addShieldShatter(foleyLeft, foleyRight, s + d * 0.42, 0.28);
-        addWoodSlam(foleyLeft, foleyRight, s + d * 0.72, 0.32);
+      case 'reveal-scan':
+        addWhipWhoosh(foleyLeft, foleyRight, s + d * 0.2, 0.2);
+        addShieldShatter(foleyLeft, foleyRight, s + d * 0.52, 0.22);
+        break;
+      case 'wall-thud':
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.14, 0.34);
+        addWhipWhoosh(foleyLeft, foleyRight, s + d * 0.48, 0.2);
+        break;
+      case 'bomb-blast':
+        addXBlast(foleyLeft, foleyRight, s + d * 0.28, 0.34);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.62, 0.22);
+        break;
+      case 'shield-chime':
+        addShieldShatter(foleyLeft, foleyRight, s + d * 0.32, 0.28);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.6, 0.22);
+        break;
+      case 'throw-whoosh':
+        addWhipWhoosh(foleyLeft, foleyRight, s + d * 0.18, 0.24);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.44, 0.28);
+        break;
+      case 'provoke-pulse':
+        addShieldShatter(foleyLeft, foleyRight, s + d * 0.18, 0.24);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.52, 0.26);
+        break;
+      case 'ultimate-gong':
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.24, 0.36);
+        addWhipWhoosh(foleyLeft, foleyRight, s + d * 0.56, 0.28);
         break;
       case 'final-capture':
-        addWoodSlam(foleyLeft, foleyRight, s + 0.18, 0.38);
-        addXBlast(foleyLeft, foleyRight, s + d * 0.55, 0.34);
+        addWoodSlam(foleyLeft, foleyRight, s + d * 0.42, 0.38);
+        break;
+      case 'outro-chord':
+        addShieldShatter(foleyLeft, foleyRight, s + 0.12, 0.2);
         break;
     }
   }
@@ -400,12 +421,6 @@ export function buildActionAudioAndTimeline(options: {
     masterAudioPath: '/blind-war-promo-audio.mp3',
     srtPath: '/blind-war-promo.srt',
   });
-
-  if (baseTimeline.durationSec > MAX_TRAILER_SECONDS + 0.001) {
-    throw new Error(
-      `Timeline duration (${baseTimeline.durationSec}s) exceeded hard ${MAX_TRAILER_SECONDS}s cap.`,
-    );
-  }
 
   const alexEnv = new Array<number>(baseTimeline.totalFrames).fill(0);
   const maximeEnv = new Array<number>(baseTimeline.totalFrames).fill(0);

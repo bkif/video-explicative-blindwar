@@ -3,29 +3,29 @@ import { HowToPlayModal } from './components/HowToPlayModal';
 
 const CORE_PILLARS = [
   {
-    title: '01 · ÉCHIQUIER 9×9',
-    body: 'Affrontez-vous sur un plateau élargi 9×9 mêlant géométrie classique et magie cosmique.',
+    title: '01 · PLATEAU 9×9 & ARMÉE SECRÈTE',
+    body: 'Composez secrètement jusqu’à 16 pions (max 3 Dummies, max 2 personnages à ultime) sur vos deux premières lignes.',
   },
   {
-    title: '02 · PIÈCES MASQUÉES',
-    body: "Aux yeux de l'adversaire, vos pièces paraissent être de simples pions : une Reine peut s'y cacher.",
+    title: '02 · CACHES PHYSIQUES & MÉMOIRE',
+    body: 'On voit les pièces adverses, jamais ce qu’elles sont. Annoncez vos capacités à voix haute mais gardez le cache fermé !',
   },
   {
-    title: '03 · RÉVÉLATION PAR PION COLLÉ',
-    body: 'Collez un pion à une pièce ennemie pour lever son masque tant qu’il reste au contact.',
+    title: '03 · RÉVÉLATEUR, SNIPER & ASSASSIN',
+    body: 'Le Révélateur retire physiquement un cache en 3×3 pendant 2 tours, ouvrant la cible au Sniper et à l’Assassin.',
   },
   {
-    title: '04 · POUVOIRS & COOLDOWNS',
-    body: 'Activez des cartes de pouvoirs à temps de recharge pour renverser le cours du duel.',
+    title: '04 · 16 RÔLES, MURS & PIÈGES',
+    body: 'Builder, Phantom, Bombardier, Gardien, Saboteur, Piégeur, Bodybuilder, Illusionniste, Provocateur, Résurrecteur, Flash, Escanor…',
   },
   {
-    title: '05 · PIÈCE ÉLITE ROYALE',
-    body: 'Protégée par une barrière royale : seul le Roi ou la Reine peut éliminer la pièce Élite.',
+    title: '05 · ULTIMES COLLECTIFS & VICTOIRE',
+    body: '5 captures débloquent le 1er ultime (puis 6, 7, 8…). Pas de roi : capturez toutes les pièces adverses pour gagner !',
   },
 ] as const;
 
 export function App() {
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(true);
 
   return (
     <div className="bw-shell">
@@ -64,6 +64,14 @@ export function App() {
             >
               Voir la vidéo explicative (FR · Audio &amp; Sous-titres)
             </button>
+            <a
+              href="/blind-war-promo.mp4"
+              download="blind-war-explicatif.mp4"
+              className="bw-btn bw-btn-subtle"
+              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+            >
+              Télécharger la vidéo (MP4 · 1080p)
+            </a>
           </div>
         </section>
 

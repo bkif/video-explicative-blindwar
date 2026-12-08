@@ -1,0 +1,319 @@
+1
+00:00:00,050 --> 00:00:01,651
+[ALEX] Bienvenue dans Blind War !
+
+2
+00:00:01,651 --> 00:00:04,667
+[ALEX] On joue face à face sur un plateau neuf par neuf.
+
+3
+00:00:04,667 --> 00:00:05,652
+[ALEX] Avant la partie,
+
+4
+00:00:05,652 --> 00:00:07,992
+[ALEX] chacun compose secrètement son armée :
+
+5
+00:00:07,992 --> 00:00:11,501
+[ALEX] jusqu'à seize pions placés sur nos deux premières lignes,
+
+6
+00:00:11,501 --> 00:00:13,287
+[ALEX] avec au maximum trois Dummies
+
+7
+00:00:13,287 --> 00:00:15,232
+[ALEX] et deux personnages à ultime.
+
+8
+00:00:15,583 --> 00:00:16,513
+[MAXIME] La règle d'or :
+
+9
+00:00:16,513 --> 00:00:19,241
+[MAXIME] moi je vois les icônes de mes propres pions,
+
+10
+00:00:19,241 --> 00:00:21,782
+[MAXIME] mais toi tu ne vois que leur cache fermé.
+
+11
+00:00:21,782 --> 00:00:24,448
+[MAXIME] On voit les pièces adverses sur le plateau,
+
+12
+00:00:24,448 --> 00:00:26,122
+[MAXIME] jamais leur vraie identité.
+
+13
+00:00:26,122 --> 00:00:28,389
+[MAXIME] À toi de déduire et de mémoriser !
+
+14
+00:00:28,717 --> 00:00:30,593
+[ALEX] Chacun joue une action par tour :
+
+15
+00:00:30,593 --> 00:00:32,356
+[ALEX] un déplacement ou une capacité,
+
+16
+00:00:32,356 --> 00:00:33,550
+[ALEX] impossible de passer,
+
+17
+00:00:33,550 --> 00:00:35,597
+[ALEX] sauf Flash qui enchaîne un mouvement
+
+18
+00:00:35,597 --> 00:00:37,246
+[ALEX] rapide et une seconde action.
+
+19
+00:00:37,246 --> 00:00:38,951
+[ALEX] Quand tu actives une capacité,
+
+20
+00:00:38,951 --> 00:00:41,283
+[ALEX] tu l'annonces à voix haute avec sa cible,
+
+21
+00:00:41,283 --> 00:00:43,035
+[ALEX] mais ton cache reste fermé !
+
+22
+00:00:43,383 --> 00:00:44,970
+[MAXIME] J'active Révélation en E4 !
+
+23
+00:00:44,970 --> 00:00:48,671
+[MAXIME] Mon Révélateur retire physiquement le cache d'une pièce ennemie
+
+24
+00:00:48,671 --> 00:00:51,197
+[MAXIME] en zone trois par trois pendant deux tours.
+
+25
+00:00:51,197 --> 00:00:52,431
+[MAXIME] C'est indispensable :
+
+26
+00:00:52,431 --> 00:00:54,780
+[MAXIME] le Sniper, qui tire sur tout le plateau,
+
+27
+00:00:54,780 --> 00:00:56,837
+[MAXIME] et l'Assassin en trois par trois ne
+
+28
+00:00:56,837 --> 00:00:59,405
+[MAXIME] peuvent éliminer qu'une cible démasquée !
+
+29
+00:00:59,750 --> 00:01:01,109
+[ALEX] Pour bloquer ton Sniper,
+
+30
+00:01:01,109 --> 00:01:04,335
+[ALEX] mon Builder pose un mur devant moi pendant cinq actions :
+
+31
+00:01:04,335 --> 00:01:06,543
+[ALEX] il stoppe les déplacements et les tirs.
+
+32
+00:01:06,543 --> 00:01:08,071
+[ALEX] Mais attention au Phantom :
+
+33
+00:01:08,071 --> 00:01:09,486
+[ALEX] sa traversée est passive,
+
+34
+00:01:09,486 --> 00:01:12,033
+[ALEX] il passe à travers le mur sans rien annoncer,
+
+35
+00:01:12,033 --> 00:01:13,948
+[ALEX] et peut t'étourdir deux tours !
+
+36
+00:01:14,283 --> 00:01:16,616
+[MAXIME] Alors je riposte avec mon Bombardier !
+
+37
+00:01:16,616 --> 00:01:18,702
+[MAXIME] Sa bombe passe par-dessus le mur :
+
+38
+00:01:18,702 --> 00:01:19,807
+[MAXIME] le centre élimine,
+
+39
+00:01:19,807 --> 00:01:23,367
+[MAXIME] les quatre diagonales étourdissent ou détruisent un Dummy,
+
+40
+00:01:23,367 --> 00:01:25,331
+[MAXIME] et un tir direct détruit un mur.
+
+41
+00:01:25,331 --> 00:01:26,374
+[MAXIME] Gare au tir ami !
+
+42
+00:01:26,374 --> 00:01:28,706
+[MAXIME] Et le Piégeur pose des pièges visibles
+
+43
+00:01:28,706 --> 00:01:31,505
+[MAXIME] que Bombardier ou Escanor peuvent détruire.
+
+44
+00:01:31,850 --> 00:01:34,809
+[ALEX] Heureusement, mon Gardien avait protégé ma pièce !
+
+45
+00:01:34,809 --> 00:01:36,585
+[ALEX] Sa protection dure trois tours
+
+46
+00:01:36,585 --> 00:01:38,420
+[ALEX] et absorbe la première attaque,
+
+47
+00:01:38,420 --> 00:01:40,906
+[ALEX] piège ou effet négatif avant de se briser.
+
+48
+00:01:40,906 --> 00:01:41,379
+[ALEX] En face,
+
+49
+00:01:41,379 --> 00:01:43,687
+[ALEX] ton Saboteur peut bloquer mes capacités
+
+50
+00:01:43,687 --> 00:01:46,292
+[ALEX] activables et ultimes pendant trois actions,
+
+51
+00:01:46,292 --> 00:01:48,760
+[ALEX] et ça se cumule avec l'étourdissement !
+
+52
+00:01:49,117 --> 00:01:50,386
+[MAXIME] Place aux coups tordus :
+
+53
+00:01:50,386 --> 00:01:52,871
+[MAXIME] mon Bodybuilder projette un allié par-dessus le
+
+54
+00:01:52,871 --> 00:01:54,774
+[MAXIME] mur tout en gardant son cache fermé.
+
+55
+00:01:54,774 --> 00:01:57,259
+[MAXIME] Et j'annonce Imitation avec mon Illusionniste :
+
+56
+00:01:57,259 --> 00:01:59,427
+[MAXIME] je copie un allié pendant cinq tours sans
+
+57
+00:01:59,427 --> 00:02:02,019
+[MAXIME] jamais te dire quel pion est l'Illusionniste !
+
+58
+00:02:02,350 --> 00:02:03,550
+[ALEX] Une fois par partie,
+
+59
+00:02:03,550 --> 00:02:06,069
+[ALEX] mon Provocateur se démasque pour détourner
+
+60
+00:02:06,069 --> 00:02:08,109
+[ALEX] tes capacités offensives vers lui.
+
+61
+00:02:08,109 --> 00:02:09,849
+[ALEX] Et si je perds une pièce clé,
+
+62
+00:02:09,849 --> 00:02:12,789
+[ALEX] mon Résurrecteur la ramène à côté de lui, cachée…
+
+63
+00:02:12,789 --> 00:02:14,228
+[ALEX] mais après neuf actions,
+
+64
+00:02:14,228 --> 00:02:16,548
+[ALEX] elle se transforme en simple Dummy !
+
+65
+00:02:16,883 --> 00:02:18,390
+[MAXIME] Regarde la jauge d'équipe :
+
+66
+00:02:18,390 --> 00:02:20,957
+[MAXIME] cinq captures débloquent notre premier ultime,
+
+67
+00:02:20,957 --> 00:02:23,022
+[MAXIME] puis six pour le suivant, puis sept !
+
+68
+00:02:23,022 --> 00:02:24,919
+[MAXIME] Ton Builder peut enfermer un allié
+
+69
+00:02:24,919 --> 00:02:26,593
+[MAXIME] dans sa Maison de quatre murs,
+
+70
+00:02:26,593 --> 00:02:29,049
+[MAXIME] tandis que l'ultime Shuriken de mon Assassin
+
+71
+00:02:29,049 --> 00:02:31,273
+[MAXIME] touche même une pièce encore cachée !
+
+72
+00:02:31,617 --> 00:02:33,369
+[ALEX] Pas de roi à protéger ici :
+
+73
+00:02:33,369 --> 00:02:35,121
+[ALEX] pour gagner dans Blind War,
+
+74
+00:02:35,121 --> 00:02:38,691
+[ALEX] il faut capturer absolument toutes les pièces adverses.
+
+75
+00:02:38,691 --> 00:02:40,443
+[ALEX] Et voilà ta dernière pièce…
+
+76
+00:02:40,443 --> 00:02:41,447
+[ALEX] échec total !
+
+77
+00:02:41,783 --> 00:02:42,794
+[MAXIME] Bien joué !
+
+78
+00:02:42,794 --> 00:02:47,387
+[MAXIME] Stratégie, mémoire, bluff et seize rôles uniques :
+
+79
+00:02:47,387 --> 00:02:48,581
+[MAXIME] on remet ça ?
+
+80
+00:02:48,581 --> 00:02:51,037
+[MAXIME] Blind War, par MHLGames !
